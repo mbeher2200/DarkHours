@@ -1,7 +1,7 @@
 geopy==2.5.0
 skyfield==1.55
 timezonefinder==9.2.0
-boto3==1.44.0
+boto3==1.44.11
 # Declared rather than left transitive: botocore accepts urllib3 >=1.25.4,<3, so
 # an undeclared urllib3 can resolve to a different major in a dev venv than in a
 # deployed Lambda -- the leading suspect for the Lambda-only failures that
@@ -11,4 +11,4 @@ boto3==1.44.0
 # Dependabot's weekly python-deps group at all. Every direct use is in _http.py.
 urllib3>=2.8.0,<3
 global-land-mask>=1.0
-h3>=4.5.0
+h3>=4.5.1
