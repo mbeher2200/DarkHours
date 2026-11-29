@@ -37,6 +37,17 @@ export function eqToAltAz(
   return { alt: toDeg(alt), az: mod360(toDeg(az)) }
 }
 
+/**
+ * Atmospheric refraction in degrees for a TRUE altitude (Sæmundsson 1986,
+ * standard pressure/temperature): ~0.48° at the horizon, ~0.1° at 10°, < 2′
+ * above 30°. Objects down to ~0.6° below the true horizon appear above it.
+ */
+export function refractionDeg(altDeg: number): number {
+  if (altDeg < -1.2) return 0
+  const h = Math.max(altDeg, -0.9)
+  return 1.02 / Math.tan(toRad(h + 10.3 / (h + 5.11))) / 60
+}
+
 /** Obliquity of the ecliptic in radians. */
 function obliquityRad(T: number): number {
   return toRad(23.4393 - 0.013004 * T)

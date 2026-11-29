@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useContext, useSyncExternalStore } from 'react'
 import type { SkyEvent, WeatherPoint, CurrentHaze } from '../types'
 import { formatTime, formatDayTime, fmtTempValue, tempUnitLabel, fmtWindSpeed, windUnitLabel, moonUpAt, formatAge, formatIssuedUtc } from '../format'
 import { InfoTip } from '../shared'
 import { Star } from 'lucide-react'
 import { WiIcon, TRANSP_ABBR, seeingTier, AtmosEq, SkyCover, WmoIcon, showCloudTotal } from './icons'
 import { cell } from './common'
+import { SkyTimeContext } from './skyTime'
 
 // ── Weather table ────────────────────────────────────────────────────────────
 
@@ -36,6 +37,13 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
     return first ? new Date(first.time).getTime() : Infinity
   })()
   const visiblePoints = points.filter(p => { const t = new Date(p.time).getTime(); return t >= sunsetTs && t <= sunriseTs })
+
+  // Sky View link: highlight the forecast row it shows; a row's time jumps it there.
+  const skyStore = useContext(SkyTimeContext)?.store ?? null
+  const subscribeSky = useCallback(
+    (cb: () => void) => (skyStore ? skyStore.subscribe(cb) : () => {}), [skyStore])
+  const skyRow = useSyncExternalStore(subscribeSky, () => skyStore?.getRow() ?? null, () => null)
+  const canJump = useSyncExternalStore(subscribeSky, () => skyStore?.hasView() ?? false, () => false)
   const visibleEvents = events.filter(e => {
     const t = new Date(e.time).getTime()
     return t >= sunsetTs && t <= sunriseTs
@@ -265,8 +273,18 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
               const dewSpread = p.temperature_c != null && p.dew_point_c != null ? p.temperature_c - p.dew_point_c : null
               const dewGate  = dewSpread != null && dewSpread <= 5
               return (
-                <tr key={`wx-${i}`} className={astroShadeCls}>
-                  <td className="wx-time">{formatTime(p.time, tz)}</td>
+                <tr key={`wx-${i}`}
+                  className={[astroShadeCls, skyRow === row.ts ? 'wx-row-sky-sel' : null].filter(Boolean).join(' ') || undefined}
+                  aria-current={skyRow === row.ts ? 'time' : undefined}>
+                  <td className="wx-time">
+                    {canJump ? (
+                      <button type="button" className="wx-time-btn"
+                        onClick={() => skyStore!.requestJump(row.ts)}
+                        title="Show this hour in the 360° Sky View">
+                        {formatTime(p.time, tz)}
+                      </button>
+                    ) : formatTime(p.time, tz)}
+                  </td>
                   <td className="wx-num wx-cloud-col">
                     {cell(isFetching, <div className="wx-sky-cell">
                       <div className="wx-cond-cell">

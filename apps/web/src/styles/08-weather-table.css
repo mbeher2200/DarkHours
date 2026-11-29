@@ -460,3 +460,27 @@ html.red-mode .recalc-overlay {
   color: var(--text-dim);
   letter-spacing: 0.02em;
 }
+
+/* Sky View link: the forecast row the 360° Sky View is showing, and the
+   per-row time button that jumps it there (vars flip with red mode). */
+.wx-table tr.wx-row-sky-sel td {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--accent) 55%, transparent),
+              inset 0 -1px 0 color-mix(in oklab, var(--accent) 55%, transparent);
+}
+.wx-table tr.wx-row-sky-sel td.wx-time {
+  border-left: 2px solid var(--accent);
+  color: var(--accent);
+}
+.wx-time-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.wx-time-btn:hover { text-decoration-color: currentColor; }
+.wx-time-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }

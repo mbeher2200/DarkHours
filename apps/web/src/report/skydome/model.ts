@@ -7,9 +7,13 @@
 //                 catalog's completeness limit — 12,000th star is mag 6.77).
 //   Moon        — Δm = 2.2·(illum)^1.4·√sin(moonAlt), a K&S-flavored global
 //                 sky-brightening approximation (full moon overhead ≈ 2.2 mag).
-//   Light dome  — Δm = 0.8686·archGlowAt(az, alt): the exact magnitude form of
-//                 glow.tsx washoutFactor(g) = e^(−0.8g) (2.5·log10(e^0.8g) = 0.8686g),
-//                 so the canvas agrees with the existing badge semantics.
+//   Light dome  — the glow index g (glow.tsx; washoutFactor(g) = e^(−0.8g)) is
+//                 dome light D = e^(0.8g) − 1 in units of a pristine (SQM 22) sky.
+//                 That light ADDS to the site's own sky: Δm = 2.5·log10((1 + r·D_alt)
+//                 / (1 + r·D_zenith)), r = 10^(−0.4·(22 − SQM)). At a pristine site
+//                 that is the badge semantics (0.8686·g, minus the zenith term); at a
+//                 bright site the same dome is a small fraction of an already bright
+//                 sky, and the zenith term is 0 because SQM is the zenith reading.
 //   Extinction  — Rozenberg airmass X = 1/(sinAlt + 0.025·e^(−11·sinAlt)) with
 //                 k = 0.16 + 1.09·AOD mag/airmass (AOD from hourly weather).
 //   Twilight    — t = clamp((sunAlt + 18)/12, 0..1): 0 in astronomical darkness,
@@ -68,6 +72,26 @@ export function lightDomePenaltyMag(
   return 0.8686 * archGlowAt(summary, azDeg, altDeg)
 }
 
+/** Pristine-sky SQM that the dome glow index's magnitude scale refers to. */
+export const DOME_REF_SQM = 22.0
+
+/** Pristine-sky luminance as a fraction of the site's sky (≤ 1). */
+export function domeSkyRatio(sqm: number): number {
+  return Math.pow(10, -0.4 * Math.max(0, DOME_REF_SQM - sqm))
+}
+
+/**
+ * Directional light-dome magnitude loss (≥ 0) for a capped glow index `tent`
+ * at `altDeg`, on a site whose domeSkyRatio is `ratio` (see header).
+ */
+export function domeDeltaMag(tent: number, altDeg: number, ratio: number): number {
+  const gAlt = tent / (1 + (altDeg / 40) ** 2)
+  const gZen = tent / (1 + (90 / 40) ** 2)
+  const num = 1 + ratio * (Math.exp(0.8 * gAlt) - 1)
+  const den = 1 + ratio * (Math.exp(0.8 * gZen) - 1)
+  return Math.max(0, 2.5 * Math.log10(num / den))
+}
+
 /** Tent-interpolated 8-direction scores as a plain array (renderer hot loop). */
 export function domeScores8(summary: LightDomeSummary | null): number[] {
   if (!summary) return new Array(8).fill(0)
@@ -76,12 +100,13 @@ export function domeScores8(summary: LightDomeSummary | null): number[] {
 
 // ── Star appearance ───────────────────────────────────────────────────────────
 
-/** Draw radius (CSS px) by magnitude tier. */
+/**
+ * Draw radius (CSS px), continuous in magnitude: 0.4 px per magnitude above
+ * mag 3.5 (Sirius ≈ 2.8 px), floored at 0.8 px for everything fainter than
+ * mag 4 so the faint field reads as fine points. Alpha carries the rest.
+ */
 export function starRadius(mag: number): number {
-  if (mag < 0) return 2.5
-  if (mag < 1.5) return 2.0
-  if (mag < 3.5) return 1.4
-  return 1.0
+  return Math.min(2.9, Math.max(0.8, 1.0 + 0.4 * (3.5 - mag)))
 }
 
 /**
@@ -220,4 +245,74 @@ export function zodiacalGate(sqm: number, sunAltDeg: number, moonPen: number): n
   const tw = Math.min(1, Math.max(0, (-sunAltDeg - 12) / 4))
   const moon = Math.max(0, 1 - moonPen / 0.8)
   return dark * tw * moon
+}
+
+// ── Clouds by layer, fog, seeing ──────────────────────────────────────────────
+// Forecast cloud layers render as even veils (the forecast gives cover, not
+// where the clouds are), each with its own opacity. A thick layer's gaps close
+// toward the horizon (cloud sides fill the line of sight), so its effective
+// cover rises from f at the zenith toward 1 − (1 − f)^(1 + k) at the horizon.
+
+/** Cloud cover by layer, each 0..1. */
+export interface CloudLayers { low: number; mid: number; high: number }
+
+/** From a forecast point; a total-only forecast is treated as opaque low cloud. */
+export function cloudLayersOf(
+  totalPct: number, lowPct: number | null, midPct: number | null, highPct: number | null,
+): CloudLayers {
+  const f = (p: number | null) => Math.min(1, Math.max(0, (p ?? 0) / 100))
+  if (lowPct == null && midPct == null && highPct == null) return { low: f(totalPct), mid: 0, high: 0 }
+  return { low: f(lowPct), mid: f(midPct), high: f(highPct) }
+}
+
+/** Gap-closing exponent per layer: thick low cloud most, thin cirrus least. */
+const CLOUD_K = { low: 2, mid: 1.5, high: 0.7 } as const
+/** Starlight blocked by a fully covering layer (cirrus only dims). */
+const CLOUD_OPACITY = { low: 1, mid: 0.9, high: 0.45 } as const
+
+/** Effective cover of one layer along a sightline with sin(alt) = U. */
+export function layerCover(f: number, U: number, k: number): number {
+  if (f <= 0) return 0
+  return 1 - Math.pow(1 - f, 1 + k * (1 - Math.min(1, Math.max(0, U))))
+}
+
+/** Starlight transmission (0..1) through all layers at sin(alt) = U. */
+export function cloudTransmission(c: CloudLayers, U: number): number {
+  return (1 - CLOUD_OPACITY.low * layerCover(c.low, U, CLOUD_K.low))
+    * (1 - CLOUD_OPACITY.mid * layerCover(c.mid, U, CLOUD_K.mid))
+    * (1 - CLOUD_OPACITY.high * layerCover(c.high, U, CLOUD_K.high))
+}
+
+/** Same for the much brighter moon: it shows through mid and high cloud. */
+export function moonCloudTransmission(c: CloudLayers, U: number): number {
+  return (1 - layerCover(c.low, U, CLOUD_K.low))
+    * (1 - 0.6 * layerCover(c.mid, U, CLOUD_K.mid))
+    * (1 - 0.15 * layerCover(c.high, U, CLOUD_K.high))
+}
+
+/** Opaque (low + mid) and thin (high) veil cover at sin(alt) = U, for drawing. */
+export function veilCover(c: CloudLayers, U: number): { opaque: number; thin: number } {
+  return {
+    opaque: 1 - (1 - layerCover(c.low, U, CLOUD_K.low)) * (1 - 0.85 * layerCover(c.mid, U, CLOUD_K.mid)),
+    thin: layerCover(c.high, U, CLOUD_K.high),
+  }
+}
+
+/** Assumed depth of a radiation-fog layer (m). */
+export const FOG_DEPTH_M = 100
+
+/**
+ * Fog optical depth along a sightline with sin(alt) = U: Koschmieder extinction
+ * 3.912 / visibility through a FOG_DEPTH_M layer, on the slant path. 0 when
+ * visibility is 5 km or more (haze there is carried by the aerosol term).
+ */
+export function fogTau(visibilityM: number | null, U: number): number {
+  if (visibilityM == null || visibilityM >= 5000) return 0
+  return (3.912 * FOG_DEPTH_M) / Math.max(50, visibilityM) / Math.max(0.05, U)
+}
+
+/** Twinkle amplitude from seeing (arcsec); a moderate default when unknown. */
+export function twinkleAmp(seeingArcsec: number | null): number {
+  if (seeingArcsec == null) return 0.15
+  return Math.min(0.4, Math.max(0.05, 0.05 + 0.1 * seeingArcsec))
 }

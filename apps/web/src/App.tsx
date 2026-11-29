@@ -436,6 +436,13 @@ export default function App() {
 
   function expandSearch() {
     focusOnExpandRef.current = true
+    // Editing always opens on place search. A coordinate report keeps its
+    // lat/lon in the other tab; the place box starts empty instead of showing
+    // an older search.
+    if (mode !== 'place') {
+      setMode('place')
+      setPlace('')
+    }
     setEditing(true)
   }
 
@@ -1057,6 +1064,15 @@ export default function App() {
           <a href="https://ssd.jpl.nasa.gov/" target="_blank" rel="noreferrer">NASA/JPL DE421</a>
           {' · '}Moon imagery:{' '}
           <a href="https://svs.gsfc.nasa.gov/4874" target="_blank" rel="noreferrer">NASA SVS</a>
+          <br />
+          Sky View stars &amp; constellations:{' '}
+          <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noreferrer">HYG Database</a>
+          {' / '}
+          <a href="https://github.com/Stellarium/stellarium/tree/master/skycultures/modern" target="_blank" rel="noreferrer">Stellarium</a>
+          {' (CC BY-SA)'}
+          {' · '}Milky Way &amp; deep-sky images:{' '}
+          <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a>
+          {' (CC BY)'}
           <br />
           Nearby places:{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
