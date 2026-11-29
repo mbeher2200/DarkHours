@@ -37,6 +37,27 @@ domes on your horizon, even zodiacal light. Scrub the time slider from sunset to
 sunrise and watch star visibility change with the conditions — including an
 estimated visible-star count and limiting magnitude for your exact sky.
 
+Conditions at the scrubbed time come from the hourly forecast:
+
+| Input | Rendering |
+|---|---|
+| Cloud cover by layer | Even veils, denser toward the horizon: low/mid opaque (lit from below by city light), high a thin sheen; stars dim by layer opacity |
+| Visibility < 5 km | Fog band at the horizon plus slant-path extinction through a 100 m layer |
+| Seeing | Star twinkle amplitude, only while the night plays |
+
+The time slider carries a cloud-cover strip. A panel above the dome reads the chosen time's sky state (darkness, moon), clouds by layer, seeing, transparency, fog, dew, wind, temperature, and estimated visible stars, color-graded. Night Timeline rows jump the Sky View to their hour, and the row matching the Sky View's time is highlighted.
+
+Deep-sky targets render at true size and orientation: galaxies, nebulae, and globular clusters as images cut from the same all-sky panorama as the Milky Way band, framed by corner brackets in the target's condition color; open clusters as a dotted circle at their extent. The images fade with the band's light-pollution, moonlight, twilight, cloud, and extinction terms.
+
+When every target of the night shares a blocker (e.g. a light dome at a suburban site), it is stated once under the dome and left out of each marker's tooltip.
+
+Overlays, each toggleable and remembered per browser:
+
+| Toggle | Draws |
+|---|---|
+| Constellations | 88 IAU stick figures + names |
+| Asterisms | 15 named patterns (Big Dipper, Summer Triangle, Teapot, Winter Hexagon, ...), a Pleiades label + 5 dashed star-hop pointers (Big Dipper to Polaris, arc to Arcturus and Spica, Orion's Belt to Sirius and to the Pleiades, Crux to the south pole) |
+
 <!-- source: milky_way.py, apps/web/src/report/MilkyWay.tsx -->
 ## Milky Way planning
 Arch visibility window, galactic-core altitude and direction, arch angle

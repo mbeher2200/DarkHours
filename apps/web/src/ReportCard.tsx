@@ -8,6 +8,7 @@ import OutlookTelemetryRibbon from './OutlookTelemetryRibbon'
 import CalendarRangePicker, { type CalendarPickerState } from './CalendarRangePicker'
 import { fmtNightDate, fmtNightShort, MetaRow } from './report/common'
 import { WeatherTable } from './report/NightTimeline'
+import { createSkyTimeStore, SkyTimeContext } from './report/skyTime'
 import { SatellitePasses } from './report/Satellites'
 import { MilkyWayAbsent, MilkyWayCard } from './report/MilkyWay'
 import { isPrime, MeteorShowerCard, TargetsTable, MeteorAlertBanner, meteorShowerAlert } from './report/Targets'
@@ -452,11 +453,17 @@ export default function ReportCard({
   }
 
   const placePrimary = r.display_name.split(',')[0].trim()
+  // Chosen-time store shared by the Night Timeline and Sky View. The Sky View
+  // remounts per night and clears/re-reports its row, so one store suffices.
+  const [skyTimeStore] = useState(createSkyTimeStore)
+  const skyTimeCtx = useMemo(() => ({ store: skyTimeStore, imperial }), [skyTimeStore, imperial])
+
   const placeSecondary = r.display_name.includes(',')
     ? r.display_name.split(',').slice(1).join(',').trim()
     : null
 
   return (
+    <SkyTimeContext.Provider value={skyTimeCtx}>
     <section className="card report">
       <header className="report-head">
         <div className="report-head-meta">
@@ -804,5 +811,6 @@ export default function ReportCard({
 
 
     </section>
+    </SkyTimeContext.Provider>
   )
 }

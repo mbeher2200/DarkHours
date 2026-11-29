@@ -87,6 +87,11 @@
      on the vertical axis and collapse the track to 0 height. */
   .sky-scrub-rail {
     flex-basis: 100%;
+    order: -1;                 /* rail first; play + readout share the row below */
+  }
+  .sky-play {
+    width: 32px;
+    height: 32px;
   }
   .sky-scrub-track {
     height: 34px;              /* comfortable touch band; thumb stays centered */

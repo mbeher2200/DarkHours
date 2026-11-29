@@ -333,6 +333,58 @@ html.red-mode .mw-dome-ring-label {
 .mw-dome-wrap svg:active {
   cursor: grabbing;
 }
+/* Conditions panel above the dome: an instrument strip on the sky's own dark
+   ground, joined to the top of the sky window. */
+.sky-hud {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));   /* one row on desktop, wraps on phones */
+  gap: 6px 10px;
+  padding: 7px 10px 6px;
+  background: #060913;
+  border-radius: 2px 2px 0 0;
+  border-bottom: 1px solid rgba(140, 160, 210, 0.14);
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sky-hud-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.sky-hud-k {
+  font-size: 8px;
+  color: rgba(170, 182, 210, 0.55);
+}
+.sky-hud-v {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgb(212, 222, 242);
+  white-space: nowrap;
+}
+.sky-hud-sub {
+  font-size: 8px;
+  color: rgba(170, 182, 210, 0.7);
+  white-space: nowrap;
+}
+/* Grades, lightened for the dark ground */
+.sky-hud-excellent { color: rgb(110, 205, 170); }
+.sky-hud-good { color: rgb(140, 172, 228); }
+.sky-hud-fair { color: rgb(236, 186, 108); }
+.sky-hud-poor { color: rgb(236, 128, 128); }
+html.red-mode .sky-hud { background: #0a0000; border-bottom-color: rgba(255, 0, 0, 0.18); }
+html.red-mode .sky-hud-k,
+html.red-mode .sky-hud-sub { color: rgba(170, 0, 0, 0.75); }
+html.red-mode .sky-hud-v,
+html.red-mode .sky-hud-excellent,
+html.red-mode .sky-hud-good { color: rgb(210, 0, 0); }
+html.red-mode .sky-hud-fair { color: rgb(170, 0, 0); }
+html.red-mode .sky-hud-poor { color: rgb(130, 0, 0); }
+/* The sky window sits flush under the panel */
+.sky-hud + .sky-stack { border-radius: 0 0 2px 2px; }
+
 /* ── Realistic sky dome: canvas underlay + SVG overlay ────────────────────── */
 .sky-stack {
   position: relative;
@@ -359,6 +411,15 @@ html.red-mode .sky-canvas { filter: url(#red-night); }
   width: 100%;
   height: 100%;
 }
+.sky-svg:focus { outline: none; }
+.sky-svg:focus-visible { outline: 2px solid var(--text-dim); outline-offset: -2px; }
+
+/* Ground below the horizon (gradient defined inline in SkyDome) */
+.sky-svg .sky-ground { fill: url(#sky-ground-grad); }
+.sky-ground-stop-near { stop-color: rgb(17, 20, 26); stop-opacity: 0.9; }
+.sky-ground-stop-far { stop-color: rgb(3, 4, 6); stop-opacity: 0.97; }
+html.red-mode .sky-ground-stop-near { stop-color: rgb(16, 0, 0); }
+html.red-mode .sky-ground-stop-far { stop-color: rgb(4, 0, 0); }
 
 /* Static compass ribbon pinned to the frame bottom */
 .sky-ribbon-band {
@@ -394,9 +455,20 @@ html.red-mode .sky-ribbon-band {
 .sky-tgt-ok { fill: var(--excellent); }
 .sky-tgt-degraded { fill: var(--fair); opacity: 0.6; }
 .sky-tgt-blocked { fill: none; stroke: var(--poor); stroke-width: 0.6; opacity: 0.5; }
+/* Deep-sky extents: brackets around imaged objects, dotted circles for open clusters */
+.sky-sym { fill: none; stroke-width: 0.45; pointer-events: none; }
+.sky-sym-ok { stroke: var(--excellent); }
+.sky-sym-degraded { stroke: var(--fair); opacity: 0.8; }
+.sky-sym-blocked { stroke: var(--poor); opacity: 0.55; }
+.sky-sym-open { stroke-dasharray: 0.7 0.7; }
+/* Planets beyond naked-eye reach tonight (binoculars) */
+.sky-sym-faint { stroke-dasharray: 0.6 0.6; opacity: 0.45; }
+.sky-tgt-label-faint { opacity: 0.5; }
+/* Altitude ring labels: font size set inline (matches canvas star names) */
+.mw-dome-ring-label.sky-ring-label { opacity: 0.4; }
 .sky-tgt-label {
-  fill: var(--text-dim);
-  font-size: 6px;
+  fill: rgb(200, 212, 238);    /* same as the canvas star names (always-dark dome) */
+  font-size: 6px;              /* overridden inline to match the star names */
   font-family: var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -427,6 +499,8 @@ html.red-mode .sky-tgt-label { fill: rgb(180, 60, 60); }
   white-space: nowrap;
   overflow: hidden;
 }
+/* Star designations ("α Ori"): keep the Greek lowercase */
+.sky-tooltip-raw { text-transform: none; }
 html.red-mode .sky-tooltip {
   background: rgba(20, 0, 0, 0.95);
   color: rgb(194, 0, 0);
@@ -434,6 +508,24 @@ html.red-mode .sky-tooltip {
 }
 
 /* Time scrubber */
+.sky-play {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.sky-play[aria-pressed="true"] { background: var(--field-bg); }
+.sky-play:focus-visible { outline: 1px solid var(--text-dim); outline-offset: 1px; }
+html.red-mode .sky-play { border-color: rgba(255, 0, 0, 0.25); }
+html.red-mode .sky-play[aria-pressed="true"] { background: rgba(255, 0, 0, 0.12); }
 .sky-scrub {
   display: flex;
   align-items: center;
@@ -556,18 +648,96 @@ html.red-mode .sky-tooltip {
   white-space: nowrap;
 }
 
-/* Stats row under the dome */
-.sky-stats {
+/* Cloud cover by forecast row, a thin lane above the scrubber track */
+.sky-scrub-clouds {
+  position: relative;
+  height: 5px;
+  margin-bottom: 2px;
+}
+.sky-scrub-cloud {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--text-dim);
+  border-radius: 1px;
+}
+html.red-mode .sky-scrub-cloud { background: rgb(150, 0, 0); }
+
+
+
+/* Site-wide target condition, stated once (dot = the degraded marker color;
+   --fair flips with red mode) */
+.sky-site-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: 100%;
-  margin-top: 4px;
+  margin-top: 3px;
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 500;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-dim);
-  text-align: center;
 }
+.sky-site-note-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fair);
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+/* Constellation / asterism overlay toggles under the dome */
+.sky-layers {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.sky-layer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+}
+.sky-layer-btn.active {
+  color: var(--text);
+  opacity: 1;
+}
+.sky-layer-btn:focus-visible {
+  outline: 1px solid var(--text-dim);
+  outline-offset: 1px;
+}
+/* Line swatch: same hues as the canvas strokes (render.ts CON_LINE/AST_LINE) */
+.sky-layer-swatch {
+  width: 14px;
+  height: 0;
+  border-top: 1.5px solid;
+  opacity: 0.35;
+}
+.sky-layer-btn.active .sky-layer-swatch { opacity: 1; }
+.sky-layer-swatch-constellations { border-color: rgb(118, 146, 206); }
+.sky-layer-swatch-asterisms { border-color: rgb(226, 196, 132); }
+html.red-mode .sky-layer-btn { border-color: rgba(255, 0, 0, 0.18); }
+html.red-mode .sky-layer-btn.active { background: rgba(255, 0, 0, 0.08); }
+html.red-mode .sky-layer-swatch-constellations { border-color: rgb(120, 0, 0); }
+html.red-mode .sky-layer-swatch-asterisms { border-color: rgb(200, 0, 0); }
 
 /* glowStyle() returns an inline color (lilac/rose/red by severity) — inline
    styles beat class rules, so !important is required to override in red mode.

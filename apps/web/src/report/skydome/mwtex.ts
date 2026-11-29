@@ -1,4 +1,4 @@
-// Loader for the Milky Way band texture (apps/web/public/mw.v1.png, generated
+// Loader for the Milky Way band texture (apps/web/public/mw.v2.png, generated
 // by scripts/build_mw_texture.py from the ESO/S. Brunier all-sky panorama,
 // CC BY 4.0). The texture is equirectangular in galactic coordinates:
 // x → longitude l = 0..360° (wrapping), y → latitude b = +45° (top) .. −45°.
@@ -121,9 +121,9 @@ let texPromise: Promise<MwTexture> | null = null
 /** Fetch + decode the band texture once per session (module-level cache). */
 export function loadMwTexture(): Promise<MwTexture> {
   if (!texPromise) {
-    texPromise = fetch(`${import.meta.env.BASE_URL}mw.v1.png`)
+    texPromise = fetch(`${import.meta.env.BASE_URL}mw.v2.png`)
       .then(r => {
-        if (!r.ok) throw new Error(`mw.v1.png: HTTP ${r.status}`)
+        if (!r.ok) throw new Error(`mw.v2.png: HTTP ${r.status}`)
         return r.blob()
       })
       .then(blob => createImageBitmap(blob))
