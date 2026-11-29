@@ -734,10 +734,19 @@ html.red-mode .sky-scrub-cloud { background: rgb(150, 0, 0); }
 .sky-layer-btn.active .sky-layer-swatch { opacity: 1; }
 .sky-layer-swatch-constellations { border-color: rgb(118, 146, 206); }
 .sky-layer-swatch-asterisms { border-color: rgb(226, 196, 132); }
+/* Star names: a star dot in the canvas label color */
+.sky-layer-swatch-starNames {
+  width: 4px;
+  height: 4px;
+  border-top: 0;
+  border-radius: 50%;
+  background: rgb(200, 212, 238);
+}
 html.red-mode .sky-layer-btn { border-color: rgba(255, 0, 0, 0.18); }
 html.red-mode .sky-layer-btn.active { background: rgba(255, 0, 0, 0.08); }
 html.red-mode .sky-layer-swatch-constellations { border-color: rgb(120, 0, 0); }
 html.red-mode .sky-layer-swatch-asterisms { border-color: rgb(200, 0, 0); }
+html.red-mode .sky-layer-swatch-starNames { background: rgb(200, 0, 0); }
 
 /* glowStyle() returns an inline color (lilac/rose/red by severity) — inline
    styles beat class rules, so !important is required to override in red mode.

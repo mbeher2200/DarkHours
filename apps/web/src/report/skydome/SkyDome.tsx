@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback, useContext } from 'react'
+import React, { useState, useRef, useEffect, useMemo, useCallback, useContext, useSyncExternalStore } from 'react'
 import { Pause, Play } from 'lucide-react'
 import type { NightReport, MilkyWaySummary, VisibleTarget, WeatherPoint } from '../../types'
 import { SkyTimeContext } from '../skyTime'
@@ -41,22 +41,36 @@ const ALT_RINGS = [15, 30, 45, 60, 75] as const
 // `raw` lines keep their case (Greek-letter designations), the rest are caps.
 type Hover = { key: string; lines: string[]; raw?: number[]; x: number; y: number } | null
 
-// Figure-overlay toggles, persisted per browser ("1"/"0" per layer).
+// Overlay toggles, persisted per browser ("1"/"0" per layer). Star names are
+// stored as a third character only once the user has toggled them, so the
+// device default (off on phones) isn't frozen in by a first visit.
 const LAYERS_KEY = 'skyLayers'
 const LAYER_DEFS: { key: keyof SkyLayers; label: string }[] = [
+  { key: 'starNames', label: 'Star names' },
   { key: 'constellations', label: 'Constellations' },
   { key: 'asterisms', label: 'Asterisms' },
 ]
+const PHONE_MQ = '(max-width: 640px)'   // the report CSS phone breakpoint
 function readLayers(): SkyLayers {
-  const on: SkyLayers = { constellations: true, asterisms: true }
+  const on: SkyLayers = {
+    constellations: true,
+    asterisms: true,
+    starNames: typeof window === 'undefined' || !window.matchMedia(PHONE_MQ).matches,
+  }
   try {
     const v = typeof window !== 'undefined' ? window.localStorage.getItem(LAYERS_KEY) : null
-    if (v && /^[01]{2}$/.test(v)) {
+    if (v && /^[01]{2,3}$/.test(v)) {
       on.constellations = v[0] === '1'
       on.asterisms = v[1] === '1'
+      if (v.length === 3) on.starNames = v[2] === '1'
     }
   } catch { /* storage blocked: defaults */ }
   return on
+}
+function starNamesChosen(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(LAYERS_KEY)?.length === 3
+  } catch { return false }
 }
 
 /**
@@ -120,6 +134,158 @@ function targetMarkerClass(v: VisibleTarget['viability']): string {
   return v === 'ok' ? 'sky-tgt-ok' : v === 'degraded' ? 'sky-tgt-degraded' : 'sky-tgt-blocked'
 }
 
+// ── Tick results outside SkyDome state ────────────────────────────────────────
+// A tick lands on every scrub step and playback frame. Its readers (conditions
+// panel, moon hit target) subscribe here, and SkyDome itself only to the
+// limiting magnitude at 0.1 mag, so a tick doesn't re-render the whole dome.
+interface TickStore {
+  get(): TickResult | null
+  set(r: TickResult): void
+  subscribe(cb: () => void): () => void
+}
+function createTickStore(): TickStore {
+  let value: TickResult | null = null
+  const subs = new Set<() => void>()
+  return {
+    get: () => value,
+    set: r => { value = r; subs.forEach(cb => cb()) },
+    subscribe: cb => { subs.add(cb); return () => { subs.delete(cb) } },
+  }
+}
+
+type Q = 'excellent' | 'good' | 'fair' | 'poor'
+const TIER_Q: Record<string, Q> = { Optimal: 'excellent', Good: 'good', Fair: 'fair', Poor: 'poor' }
+
+/**
+ * Conditions panel above the dome: the forecast row the dome uses, plus the
+ * dome's own sky state. q grades a value for color (vars flip in red mode).
+ * Memoized: a drag (view-only) render leaves it alone.
+ */
+const SkyHud = React.memo(function SkyHud({ store, timeMs, report, wxPt, tMax, imperial, catState }: {
+  store: TickStore
+  timeMs: number
+  report: NightReport
+  wxPt: WeatherPoint | null
+  tMax: number | null
+  imperial: boolean
+  catState: 'loading' | 'ready' | 'error'
+}) {
+  const tick = useSyncExternalStore(store.subscribe, store.get)
+  const items: { k: string; v: string; sub?: string; q?: Q }[] = []
+  items.push({ k: 'Time', v: formatTime(new Date(timeMs).toISOString(), report.tz_name) })
+  if (tick) {
+    const sun = tick.sunAlt
+    const [v, q]: [string, Q] = sun <= -18 ? ['Dark', 'excellent'] : sun <= -12 ? ['Astro', 'good']
+      : sun <= -6 ? ['Nautical', 'fair'] : sun <= 0 ? ['Civil', 'poor'] : ['Daylight', 'poor']
+    items.push({ k: 'Sky', v, sub: sun > -18 && sun <= 0 ? 'twilight' : undefined, q })
+    const m = tick.moon, illum = Math.round(report.illumination_pct)
+    items.push(m && m.alt > 0
+      ? { k: 'Moon', v: `${illum}% lit`, sub: `alt ${Math.round(m.alt)}°`,
+          q: illum < 25 ? 'good' : illum < 60 ? 'fair' : 'poor' }
+      : { k: 'Moon', v: 'Down', sub: `${illum}% lit`, q: 'excellent' })
+  }
+  if (wxPt) {
+    const c = Math.round(wxPt.cloud_cover_pct)
+    const layers = [wxPt.cloud_cover_low_pct, wxPt.cloud_cover_mid_pct, wxPt.cloud_cover_high_pct]
+    items.push({
+      k: 'Clouds', v: c < 5 ? 'Clear' : `${c}%`,
+      sub: c >= 5 && layers.some(x => x != null)
+        ? `L${Math.round(layers[0] ?? 0)} M${Math.round(layers[1] ?? 0)} H${Math.round(layers[2] ?? 0)}` : undefined,
+      q: c <= 10 ? 'excellent' : c <= 30 ? 'good' : c <= 60 ? 'fair' : 'poor',
+    })
+    if (wxPt.seeing_arcsec != null) {
+      const t = seeingTier(wxPt.seeing_arcsec)
+      items.push({ k: 'Seeing', v: `${wxPt.seeing_arcsec.toFixed(1)}″`, sub: t, q: TIER_Q[t] })
+    }
+    if (wxPt.transparency != null) {
+      const t = TRANSP_ABBR[wxPt.transparency] ?? wxPt.transparency
+      items.push({ k: 'Transp.', v: t, q: TIER_Q[t] })
+    }
+    if (wxPt.visibility_m != null && wxPt.visibility_m < 5000) {
+      const v = imperial ? `${(wxPt.visibility_m / 1609.34).toFixed(1)} mi` : `${(wxPt.visibility_m / 1000).toFixed(1)} km`
+      items.push({ k: wxPt.visibility_m < 1000 ? 'Fog' : 'Mist', v, sub: 'visibility',
+        q: wxPt.visibility_m < 1000 ? 'poor' : 'fair' })
+    }
+    // Dew: air within 2.5 °C of its dew point now, else the first such hour tonight.
+    const dewy = (p: WeatherPoint) => p.temperature_c != null && p.dew_point_c != null
+      && p.temperature_c - p.dew_point_c <= 2.5
+    if (dewy(wxPt)) items.push({ k: 'Dew', v: 'Likely', q: 'poor' })
+    else if (tMax != null) {
+      const t0 = Date.parse(wxPt.time)
+      const next = (report.weather_points || []).find(p => {
+        const t = Date.parse(p.time)
+        return t > t0 && t <= tMax && dewy(p)
+      })
+      if (next) {
+        const h = Math.max(1, Math.round((Date.parse(next.time) - timeMs) / 3_600_000))
+        items.push({ k: 'Dew', v: `in ~${h} h`, q: 'fair' })
+      }
+    }
+    if (wxPt.wind_speed_ms != null) {
+      const top = Math.max(wxPt.wind_speed_ms, wxPt.wind_gust_ms ?? 0)
+      const gust = wxPt.wind_gust_ms != null && wxPt.wind_gust_ms > wxPt.wind_speed_ms + 2
+        ? `–${fmtWindSpeed(wxPt.wind_gust_ms, imperial)}` : ''
+      items.push({
+        k: 'Wind', v: `${fmtWindSpeed(wxPt.wind_speed_ms, imperial)}${gust} ${windUnitLabel(imperial)}`,
+        sub: wxPt.wind_direction_deg != null ? `from ${cardinal(wxPt.wind_direction_deg)}` : undefined,
+        q: top >= 6.3 ? 'poor' : top >= 4 ? 'fair' : 'good',
+      })
+    }
+    if (wxPt.temperature_c != null) {
+      items.push({ k: 'Temp', v: `${fmtTempValue(wxPt.temperature_c, imperial)}${tempUnitLabel(imperial)}`,
+        sub: wxPt.dew_point_c != null ? `dew pt ${fmtTempValue(wxPt.dew_point_c, imperial)}°` : undefined })
+    }
+  }
+  if (catState === 'loading') items.push({ k: 'Stars', v: '…' })
+  else if (catState === 'ready' && tick) {
+    items.push({ k: 'Stars', v: `~${tick.visibleCount.toLocaleString()}`,
+      sub: `lim mag ${tick.limitingMag.toFixed(1)}` })
+  }
+  return (
+    <div className="sky-hud" role="group" aria-label="Conditions at the chosen time">
+      {items.map(c => (
+        <div key={c.k} className="sky-hud-item">
+          <span className="sky-hud-k">{c.k}</span>
+          <span className={`sky-hud-v${c.q ? ` sky-hud-${c.q}` : ''}${c.v.length > 8 ? ' sky-hud-v-long' : ''}`}>{c.v}</span>
+          {c.sub && <span className="sky-hud-sub">{c.sub}</span>}
+        </div>
+      ))}
+    </div>
+  )
+})
+
+/** Moon hover/tap region (the disc itself is canvas-drawn); follows the tick store. */
+function MoonHit({ store, project, phaseName, illumPct, setHover, tapToggle }: {
+  store: TickStore
+  project: (alt: number, az: number) => { x: number; y: number; isFront: boolean }
+  phaseName: string
+  illumPct: number
+  setHover: (h: Hover) => void
+  tapToggle: (e: React.PointerEvent, h: NonNullable<Hover>) => void
+}) {
+  const moon = useSyncExternalStore(store.subscribe, () => store.get()?.moon ?? null)
+  if (!moon || moon.alt <= 0) return null
+  const pos = project(moon.alt, moon.az)
+  if (!pos.isFront) return null
+  const moonHover: NonNullable<Hover> = {
+    key: 'moon',
+    lines: [
+      'MOON',
+      `${phaseName.toUpperCase()} · ${Math.round(illumPct)}% LIT`,
+      `ALT ${Math.round(moon.alt)}° · AZ ${Math.round(moon.az)}° ${cardinal(moon.az)}`,
+    ],
+    x: pos.x, y: pos.y,
+  }
+  return (
+    <circle cx={pos.x} cy={pos.y} r="10" fill="transparent" pointerEvents="all" data-hit=""
+      style={{ cursor: 'pointer' }}
+      onPointerDown={e => e.stopPropagation()}
+      onPointerUp={e => tapToggle(e, moonHover)}
+      onMouseEnter={() => setHover(moonHover)}
+      onMouseLeave={() => setHover(null)} />
+  )
+}
+
 export function SkyDome({ summary, report }: {
   summary: MilkyWaySummary | null
   report: NightReport
@@ -133,10 +299,11 @@ export function SkyDome({ summary, report }: {
   const [mwReady, setMwReady] = useState(false)
   const [figReady, setFigReady] = useState(false)
   const [layers, setLayers] = useState<SkyLayers>(readLayers)
+  const starNamesSetRef = useRef(starNamesChosen())
   const [dso, setDso] = useState<DsoImages | null>(null)
   const [playing, setPlaying] = useState(false)
   const [stackW, setStackW] = useState(0)
-  const [tickResult, setTickResult] = useState<TickResult | null>(null)
+  const [tickStore] = useState(createTickStore)
 
   const pointerRef = useRef<{ x: number; y: number; sx: number; sy: number; moved: boolean } | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -285,84 +452,6 @@ export function SkyDome({ summary, report }: {
     })
   }, [skyCtx?.store, tMin, tMax])
 
-  // Conditions panel above the dome: the forecast row the dome uses, plus the
-  // dome's own sky state. q grades a value for color (vars flip in red mode).
-  type Q = 'excellent' | 'good' | 'fair' | 'poor'
-  const conditions = useMemo(() => {
-    const items: { k: string; v: string; sub?: string; q?: Q }[] = []
-    items.push({ k: 'Time', v: formatTime(new Date(timeMs).toISOString(), report.tz_name) })
-    if (tickResult) {
-      const sun = tickResult.sunAlt
-      const [v, q]: [string, Q] = sun <= -18 ? ['Dark', 'excellent'] : sun <= -12 ? ['Astro twilight', 'good']
-        : sun <= -6 ? ['Nautical twilight', 'fair'] : sun <= 0 ? ['Civil twilight', 'poor'] : ['Daylight', 'poor']
-      items.push({ k: 'Sky', v, q })
-      const m = tickResult.moon, illum = Math.round(report.illumination_pct)
-      items.push(m && m.alt > 0
-        ? { k: 'Moon', v: `${illum}% lit`, sub: `alt ${Math.round(m.alt)}°`,
-            q: illum < 25 ? 'good' : illum < 60 ? 'fair' : 'poor' }
-        : { k: 'Moon', v: 'Down', sub: `${illum}% lit`, q: 'excellent' })
-    }
-    if (wxPt) {
-      const c = Math.round(wxPt.cloud_cover_pct)
-      const layers = [wxPt.cloud_cover_low_pct, wxPt.cloud_cover_mid_pct, wxPt.cloud_cover_high_pct]
-      items.push({
-        k: 'Clouds', v: c < 5 ? 'Clear' : `${c}%`,
-        sub: c >= 5 && layers.some(x => x != null)
-          ? `L${Math.round(layers[0] ?? 0)} M${Math.round(layers[1] ?? 0)} H${Math.round(layers[2] ?? 0)}` : undefined,
-        q: c <= 10 ? 'excellent' : c <= 30 ? 'good' : c <= 60 ? 'fair' : 'poor',
-      })
-      const tierQ: Record<string, Q> = { Optimal: 'excellent', Good: 'good', Fair: 'fair', Poor: 'poor' }
-      if (wxPt.seeing_arcsec != null) {
-        const t = seeingTier(wxPt.seeing_arcsec)
-        items.push({ k: 'Seeing', v: `${wxPt.seeing_arcsec.toFixed(1)}″`, sub: t, q: tierQ[t] })
-      }
-      if (wxPt.transparency != null) {
-        const t = TRANSP_ABBR[wxPt.transparency] ?? wxPt.transparency
-        items.push({ k: 'Transp.', v: t, q: tierQ[t] })
-      }
-      if (wxPt.visibility_m != null && wxPt.visibility_m < 5000) {
-        const v = imperial ? `${(wxPt.visibility_m / 1609.34).toFixed(1)} mi` : `${(wxPt.visibility_m / 1000).toFixed(1)} km`
-        items.push({ k: wxPt.visibility_m < 1000 ? 'Fog' : 'Mist', v, sub: 'visibility',
-          q: wxPt.visibility_m < 1000 ? 'poor' : 'fair' })
-      }
-      // Dew: air within 2.5 °C of its dew point now, else the first such hour tonight.
-      const dewy = (p: WeatherPoint) => p.temperature_c != null && p.dew_point_c != null
-        && p.temperature_c - p.dew_point_c <= 2.5
-      if (dewy(wxPt)) items.push({ k: 'Dew', v: 'Likely', q: 'poor' })
-      else if (tMax != null) {
-        const t0 = Date.parse(wxPt.time)
-        const next = (report.weather_points || []).find(p => {
-          const t = Date.parse(p.time)
-          return t > t0 && t <= tMax && dewy(p)
-        })
-        if (next) {
-          const h = Math.max(1, Math.round((Date.parse(next.time) - timeMs) / 3_600_000))
-          items.push({ k: 'Dew', v: `in ~${h} h`, q: 'fair' })
-        }
-      }
-      if (wxPt.wind_speed_ms != null) {
-        const top = Math.max(wxPt.wind_speed_ms, wxPt.wind_gust_ms ?? 0)
-        const gust = wxPt.wind_gust_ms != null && wxPt.wind_gust_ms > wxPt.wind_speed_ms + 2
-          ? `–${fmtWindSpeed(wxPt.wind_gust_ms, imperial)}` : ''
-        items.push({
-          k: 'Wind', v: `${fmtWindSpeed(wxPt.wind_speed_ms, imperial)}${gust} ${windUnitLabel(imperial)}`,
-          sub: wxPt.wind_direction_deg != null ? `from ${cardinal(wxPt.wind_direction_deg)}` : undefined,
-          q: top >= 6.3 ? 'poor' : top >= 4 ? 'fair' : 'good',
-        })
-      }
-      if (wxPt.temperature_c != null) {
-        items.push({ k: 'Temp', v: `${fmtTempValue(wxPt.temperature_c, imperial)}${tempUnitLabel(imperial)}`,
-          sub: wxPt.dew_point_c != null ? `dew pt ${fmtTempValue(wxPt.dew_point_c, imperial)}°` : undefined })
-      }
-    }
-    if (catState === 'loading') items.push({ k: 'Stars', v: '…' })
-    else if (catState === 'ready' && tickResult) {
-      items.push({ k: 'Stars', v: `~${tickResult.visibleCount.toLocaleString()}`,
-        sub: `lim mag ${tickResult.limitingMag.toFixed(1)}` })
-    }
-    return items
-  }, [timeMs, report.tz_name, report.illumination_pct, report.weather_points, tickResult, wxPt, tMax, imperial, catState])
-
   // ── Per-tick recompute: statics + time + conditions → positions/visibility ──
   // The 12k-star recompute is coalesced to one run per animation frame: a fast
   // scrub emits many input events per frame, and running the tick synchronously
@@ -391,14 +480,14 @@ export function SkyDome({ summary, report }: {
       const params = tickParamsRef.current
       const ren = rendererRef.current
       if (!params || !ren) return
-      setTickResult(ren.tick(params))
+      tickStore.set(ren.tick(params))
       requestDraw()
     })
     return () => {
       if (tickRafRef.current) cancelAnimationFrame(tickRafRef.current)
       tickRafRef.current = 0
     }
-  }, [report, timeMs, cloudFrac, clouds, aod, visibilityM, catState, mwReady, figReady, requestDraw])
+  }, [report, timeMs, cloudFrac, clouds, aod, visibilityM, catState, mwReady, figReady, requestDraw, tickStore])
 
   // ── View changes redraw only (no recompute) ─────────────────────────────────
   useEffect(() => {
@@ -423,12 +512,13 @@ export function SkyDome({ summary, report }: {
     requestDraw()
   }, [dso, report.visible_targets, requestDraw])
 
-  // ── Figure-overlay toggles: redraw only, persisted ──────────────────────────
+  // ── Overlay toggles: redraw only, persisted ─────────────────────────────────
   useEffect(() => {
     rendererRef.current?.setLayers(layers)
     requestDraw()
     try {
-      window.localStorage.setItem(LAYERS_KEY, `${+layers.constellations}${+layers.asterisms}`)
+      const names = starNamesSetRef.current ? `${+layers.starNames}` : ''
+      window.localStorage.setItem(LAYERS_KEY, `${+layers.constellations}${+layers.asterisms}${names}`)
     } catch { /* storage blocked: session-only */ }
   }, [layers, requestDraw])
 
@@ -465,7 +555,7 @@ export function SkyDome({ summary, report }: {
   // clip region, and horizon line are drawn from sampled points instead of a
   // straight rect (the center value still anchors soft checks).
   const horizonY = Math.min(120, 100 + 2 * F * Math.tan(toRad(tilt) / 2))
-  const horizonArc = (() => {
+  const horizonArc = useMemo(() => {
     const pts: { x: number; y: number }[] = []
     for (let dAz = -80; dAz <= 80; dAz += 4) {
       const p = project(0, heading + dAz)
@@ -478,7 +568,7 @@ export function SkyDome({ summary, report }: {
       sky: `-50,-50 250,-50 ${[...str].reverse().join(' ')}`,
       visible: pts.some(p => p.y < 121),
     }
-  })()
+  }, [project, heading])
 
   // ── Drag interaction (pointer + native iOS touch) ───────────────────────────
   useEffect(() => {
@@ -593,15 +683,19 @@ export function SkyDome({ summary, report }: {
 
   // Touch has no hover: tapping a marker toggles its tooltip. Mouse pointers
   // keep the pure hover behavior (a click must not clear the hovered tooltip).
-  const tapToggle = (e: React.PointerEvent, h: NonNullable<Hover>) => {
+  const tapToggle = useCallback((e: React.PointerEvent, h: NonNullable<Hover>) => {
     if (e.pointerType === 'mouse') return
     e.stopPropagation()
     setHover(prev => (prev?.key === h.key ? null : h))
-  }
+  }, [])
 
   // ── Target markers at the scrubbed time ─────────────────────────────────────
+  // Limiting magnitude at 0.1 mag: the only tick value the markers read.
+  const limMag = useSyncExternalStore(tickStore.subscribe, () => {
+    const r = tickStore.get()
+    return r && catState === 'ready' ? Math.round(r.limitingMag * 10) / 10 : null
+  })
   // Per-night, so the site note doesn't flicker while the time scrubs.
-  const limMag = tickResult && catState === 'ready' ? tickResult.limitingMag : null
   const siteBlockers = useMemo(
     () => sharedBlockers(report.visible_targets || []),
     [report.visible_targets],
@@ -717,47 +811,45 @@ export function SkyDome({ summary, report }: {
     setPlaying(p => !p)
   }
 
-  // Moon hover marker position (the disc itself is canvas-drawn).
-  const moonPos = tickResult && tickResult.moon && tickResult.moon.alt > 0
-    ? project(tickResult.moon.alt, tickResult.moon.az)
-    : null
-
-  // ── Ring + cardinal furniture (verbatim from the previous dome) ─────────────
-  const ringPolylines = ALT_RINGS.map(alt => {
+  // ── Ring + cardinal furniture: view-only, so time steps reuse it ────────────
+  const ringPolylines = useMemo(() => ALT_RINGS.map(alt => {
     const pts: string[] = []
     for (let dAz = -FOV_HALF_DEG; dAz <= FOV_HALF_DEG; dAz += 1) {
       const p = project(alt, heading + dAz)
       if (p.isFront) pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     }
     return { alt, points: pts.join(' ') }
-  })
-  const ringLabels = ALT_RINGS.map(alt => {
+  }), [project, heading])
+  const ringLabels = useMemo(() => ALT_RINGS.map(alt => {
     const p = project(alt, heading - 60)
     if (!p.isFront || p.x < 11 || p.x > 100 || p.y < 4) return null
     return { alt, x: p.x, y: p.y }
-  })
-  const zenith = (() => {
+  }), [project, heading])
+  const zenith = useMemo(() => {
     const p = project(90, heading)
     return p.isFront && p.y > 2 && p.y < horizonY ? p : null
-  })()
+  }, [project, heading, horizonY])
 
   // Compass ribbon marks: cardinal letters (every 45°) + azimuth degrees every
   // 20° (numbers skipped where a N/E/S/W letter already sits). Positions use the
   // pure azimuth projection — the ribbon is a fixed indicator, not sky-anchored.
-  const ribbonMarks: { x: number; kind: 'cardinal' | 'deg'; label: string }[] = []
-  const pushRibbonMark = (az: number, kind: 'cardinal' | 'deg', label: string) => {
-    let rel = az - heading
-    while (rel <= -180) rel += 360
-    while (rel > 180) rel -= 360
-    if (Math.abs(rel) >= 80) return
-    const x = 100 + 2 * F * Math.tan(toRad(rel) / 2)
-    if (x < 14 || x > 186) return
-    ribbonMarks.push({ x, kind, label })
-  }
-  CARDINALS.forEach(c => pushRibbonMark(c.deg, 'cardinal', c.label))
-  for (let d = 0; d < 360; d += 20) {
-    if (d % 90 !== 0) pushRibbonMark(d, 'deg', String(d))
-  }
+  const ribbonMarks = useMemo(() => {
+    const marks: { x: number; kind: 'cardinal' | 'deg'; label: string }[] = []
+    const push = (az: number, kind: 'cardinal' | 'deg', label: string) => {
+      let rel = az - heading
+      while (rel <= -180) rel += 360
+      while (rel > 180) rel -= 360
+      if (Math.abs(rel) >= 80) return
+      const x = 100 + 2 * F * Math.tan(toRad(rel) / 2)
+      if (x < 14 || x > 186) return
+      marks.push({ x, kind, label })
+    }
+    CARDINALS.forEach(c => push(c.deg, 'cardinal', c.label))
+    for (let d = 0; d < 360; d += 20) {
+      if (d % 90 !== 0) push(d, 'deg', String(d))
+    }
+    return marks
+  }, [heading])
 
   // ── Scrubber track decoration: dark intervals + moon rise/set ticks ─────────
   const pct = useCallback((iso: string | null) => {
@@ -825,20 +917,15 @@ export function SkyDome({ summary, report }: {
 
   const timeIso = new Date(timeMs).toISOString()
   const hasScrub = tMin != null && tMax != null && tMax > tMin
+  // Star names need the star catalog; figure toggles need the figure data.
+  const shownLayers = LAYER_DEFS.filter(d => d.key === 'starNames' ? catState === 'ready' : figReady)
 
   return (
     <div className="mw-dome-wrap">
       <div className="mw-dome-title">360° Sky Dome</div>
       {/* Conditions at the chosen time, on the dome's own dark ground */}
-      <div className="sky-hud" role="group" aria-label="Conditions at the chosen time">
-        {conditions.map(c => (
-          <div key={c.k} className="sky-hud-item">
-            <span className="sky-hud-k">{c.k}</span>
-            <span className={`sky-hud-v${c.q ? ` sky-hud-${c.q}` : ''}`}>{c.v}</span>
-            {c.sub && <span className="sky-hud-sub">{c.sub}</span>}
-          </div>
-        ))}
-      </div>
+      <SkyHud store={tickStore} timeMs={timeMs} report={report} wxPt={wxPt} tMax={tMax}
+        imperial={imperial} catState={catState} />
       <div className="sky-stack" ref={stackRef}>
         <canvas className="sky-canvas" ref={canvasRef} />
         <svg
@@ -928,25 +1015,8 @@ export function SkyDome({ summary, report }: {
           })}
 
           {/* Moon hover region (disc itself is canvas-drawn) */}
-          {moonPos && moonPos.isFront && (() => {
-            const moonHover: NonNullable<Hover> = {
-              key: 'moon',
-              lines: [
-                'MOON',
-                `${report.phase_name.toUpperCase()} · ${Math.round(report.illumination_pct)}% LIT`,
-                `ALT ${Math.round(tickResult!.moon.alt)}° · AZ ${Math.round(tickResult!.moon.az)}° ${cardinal(tickResult!.moon.az)}`,
-              ],
-              x: moonPos.x, y: moonPos.y,
-            }
-            return (
-              <circle cx={moonPos.x} cy={moonPos.y} r="10" fill="transparent" pointerEvents="all" data-hit=""
-                style={{ cursor: 'pointer' }}
-                onPointerDown={e => e.stopPropagation()}
-                onPointerUp={e => tapToggle(e, moonHover)}
-                onMouseEnter={() => setHover(moonHover)}
-                onMouseLeave={() => setHover(null)} />
-            )
-          })()}
+          <MoonHit store={tickStore} project={project} phaseName={report.phase_name}
+            illumPct={report.illumination_pct} setHover={setHover} tapToggle={tapToggle} />
 
           {horizonArc.visible && (
             <polyline className="mw-dome-horizon" points={horizonArc.line} fill="none" />
@@ -1047,14 +1117,17 @@ export function SkyDome({ summary, report }: {
         </div>
       )}
 
-      {/* Figure-overlay toggles; each swatch doubles as the line legend */}
-      {figReady && (
+      {/* Overlay toggles; each figure swatch doubles as the line legend */}
+      {shownLayers.length > 0 && (
         <div className="sky-layers" role="group" aria-label="Sky overlays">
-          {LAYER_DEFS.map(d => (
+          {shownLayers.map(d => (
             <button key={d.key} type="button"
               className={`sky-layer-btn${layers[d.key] ? ' active' : ''}`}
               aria-pressed={layers[d.key]}
-              onClick={() => setLayers(l => ({ ...l, [d.key]: !l[d.key] }))}>
+              onClick={() => {
+                if (d.key === 'starNames') starNamesSetRef.current = true
+                setLayers(l => ({ ...l, [d.key]: !l[d.key] }))
+              }}>
               <span className={`sky-layer-swatch sky-layer-swatch-${d.key}`} aria-hidden="true" />
               {d.label}
             </button>

@@ -55,6 +55,10 @@ const GRAIN_ALPHA = 0.45
  *  for the badge scale (LD_MAJOR = 3 ⇒ ~2.6 mag near the horizon); site-wide
  *  brightness beyond that is already carried by the SQM-driven NELM. */
 const LD_GLOW_CAP = 3
+/** Light-dome Δm table (see buildLdLut): azimuth bins × sin(alt) steps. */
+const LD_AZ_N = 256
+const LD_U_N = 256
+const LD_AZ_SCALE = LD_AZ_N / (2 * Math.PI)
 /** Half of the field of view at the frame's side edges — single source of
  *  truth shared with the SVG overlay (SkyDome.tsx) so canvas and markers
  *  project identically. */
@@ -99,6 +103,14 @@ function refractU(U: number): number {
   return Math.sin(a2)
 }
 
+/** cos/sin of each right ascension, so a tick rotates by hour angle with
+ *  cos(lst − ra) = cos lst·cos ra + sin lst·sin ra instead of two trig calls. */
+function raTrig(raRad: ArrayLike<number>): { cos: Float32Array; sin: Float32Array } {
+  const cos = new Float32Array(raRad.length), sin = new Float32Array(raRad.length)
+  for (let i = 0; i < raRad.length; i++) { cos[i] = Math.cos(raRad[i]); sin[i] = Math.sin(raRad[i]) }
+  return { cos, sin }
+}
+
 /** A catalog star under the pointer (pickStar), positioned in viewBox units. */
 export interface PickedStar {
   index: number
@@ -115,6 +127,7 @@ export interface PickedStar {
 export interface SkyLayers {
   constellations: boolean
   asterisms: boolean
+  starNames: boolean
 }
 
 /** An SVG-overlay marker (target dot + optional persistent name) that canvas
@@ -196,12 +209,15 @@ export class SkyRenderer {
   private mwTex: MwTexture | null = null
   private grain: GrainPoints | null = null
   private figures: SkyFigures | null = null
-  private layers: SkyLayers = { constellations: true, asterisms: true }
+  private layers: SkyLayers = { constellations: true, asterisms: true, starNames: true }
   private markers: ReservedMarker[] = []
 
   // Per-tick state
   private sE!: Float32Array; private sN!: Float32Array; private sU!: Float32Array
   private sAlpha!: Float32Array
+  private sCosRa!: Float32Array; private sSinRa!: Float32Array
+  private gCosRa!: Float32Array; private gSinRa!: Float32Array
+  private fCosRa!: Float32Array; private fSinRa!: Float32Array
   private gE!: Float32Array; private gN!: Float32Array; private gU!: Float32Array
   private gAlpha!: Float32Array
   private grainOn = false
@@ -227,11 +243,22 @@ export class SkyRenderer {
   private twinkle = 0
   private aod: number | null = null
   private magStopBound = 7
-  private globalLim = 6.5
   // Cached per-tick inputs for the per-pixel band/zodiacal pass (drawMwLayer)
   private mGal: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
   private mEcl: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
-  private glowLut = new Float32Array(512)
+  // Light-dome Δm by (azimuth, sin alt). It depends on the site alone (dome
+  // scores, sky ratio), so it's built once per site, not per star or pixel.
+  private ldLut = new Float32Array(LD_AZ_N * (LD_U_N + 1))
+  private ldKey = ''
+  private ldNone = true
+  // Per-tick star draw order: visible stars grouped by drawn color (B−V bin
+  // after horizon reddening) × faint fill, so a frame never sorts.
+  private drawIdx = new Int32Array(0)
+  private groupStart = new Int32Array(2 * COLOR_BINS + 1)
+  private groupCursor = new Int32Array(2 * COLOR_BINS + 1)
+  private starGroup = new Uint8Array(0)
+  // Label text widths by font class + text (cleared on resize).
+  private textW = new Map<string, number>()
   private scores8: number[] = new Array(8).fill(0)
   private extK = 0.27
   private domeRatio = 1
@@ -266,6 +293,79 @@ export class SkyRenderer {
     this.mwCanvas.width = Math.max(1, Math.round(this.W / MW_RES_DIV))
     this.mwCanvas.height = Math.max(1, Math.round(this.H / MW_RES_DIV))
     this.mwImage = null   // re-allocated lazily at the new size
+    this.textW.clear()    // font sizes follow the width
+  }
+
+  /** (Re)build the light-dome Δm table when the site's domes or sky ratio change. */
+  private buildLdLut() {
+    const key = `${this.scores8.join(',')}|${this.domeRatio}`
+    if (key === this.ldKey) return
+    this.ldKey = key
+    this.ldNone = this.scores8.every(v => !(v > 0))
+    if (this.ldNone) return
+    const lut = this.ldLut, ratio = this.domeRatio
+    const altDeg = Array.from({ length: LD_U_N + 1 }, (_, j) => Math.asin(j / LD_U_N) / DEG)
+    for (let a = 0; a < LD_AZ_N; a++) {
+      const tent = Math.min(LD_GLOW_CAP, ldTent(this.scores8, (a * 360) / LD_AZ_N))
+      for (let j = 0; j <= LD_U_N; j++) lut[a * (LD_U_N + 1) + j] = domeDeltaMag(tent, altDeg[j], ratio)
+    }
+  }
+
+  /** Light-dome Δm toward a horizontal unit vector (U ≥ 0), from the table. */
+  private ldDm(E: number, N: number, U: number): number {
+    if (this.ldNone) return 0
+    let a = Math.atan2(E, N) * LD_AZ_SCALE + 0.5
+    if (a < 0) a += LD_AZ_N
+    const j = U >= 1 ? LD_U_N : (U * LD_U_N + 0.5) | 0
+    return this.ldLut[((a | 0) % LD_AZ_N) * (LD_U_N + 1) + j]
+  }
+
+  /** Width of `text` in the current font; `font` names the font + spacing in use. */
+  private textWidth(font: string, text: string): number {
+    const key = `${font}|${text}`
+    let w = this.textW.get(key)
+    if (w === undefined) {
+      w = this.ctx.measureText(text).width
+      this.textW.set(key, w)
+    }
+    return w
+  }
+
+  /**
+   * Group this tick's visible stars by drawn color bin (B−V bin shifted redder
+   * below 30°, reddenBins) and faint fill, each group in catalog bin + mag
+   * order (counting sort over the mag-sorted bins).
+   */
+  private groupStars(cat: StarCatalog, faintAt: number) {
+    const { order, binStart, mag, n } = cat
+    if (this.drawIdx.length !== n) {
+      this.drawIdx = new Int32Array(n)
+      this.starGroup = new Uint8Array(n)
+    }
+    const G = 2 * COLOR_BINS
+    const gs = this.groupStart, cur = this.groupCursor
+    gs.fill(0)
+    for (let b = 0; b < COLOR_BINS; b++) {
+      for (let j = binStart[b]; j < binStart[b + 1]; j++) {
+        const i = order[j]
+        if (mag[i] > this.magStopBound) break   // bin is mag-sorted
+        if (this.sAlpha[i] <= 0) continue
+        const U = this.sU[i]
+        const eb = U < 0.5 ? Math.min(COLOR_BINS - 1, b + reddenBins(U)) : b
+        this.starGroup[i] = 2 * eb + (mag[i] > faintAt ? 1 : 0)
+        gs[this.starGroup[i] + 1]++
+      }
+    }
+    for (let g = 0; g < G; g++) gs[g + 1] += gs[g]
+    cur.set(gs)
+    for (let b = 0; b < COLOR_BINS; b++) {
+      for (let j = binStart[b]; j < binStart[b + 1]; j++) {
+        const i = order[j]
+        if (mag[i] > this.magStopBound) break
+        if (this.sAlpha[i] <= 0) continue
+        this.drawIdx[cur[this.starGroup[i]]++] = i
+      }
+    }
   }
 
   setStatics(s: SkyStatics) { this.statics = s }
@@ -277,6 +377,8 @@ export class SkyRenderer {
     this.gN = new Float32Array(grain.n)
     this.gU = new Float32Array(grain.n)
     this.gAlpha = new Float32Array(grain.n)
+    const t = raTrig(grain.raRad)
+    this.gCosRa = t.cos; this.gSinRa = t.sin
     this.grainOn = false
   }
 
@@ -288,6 +390,8 @@ export class SkyRenderer {
     this.sN = new Float32Array(cat.n)
     this.sU = new Float32Array(cat.n)
     this.sAlpha = new Float32Array(cat.n)
+    const t = raTrig(cat.raRad)
+    this.sCosRa = t.cos; this.sSinRa = t.sin
     // Label every named star brighter than LABEL_MAG: the bright stars of the
     // major figures (~75 sky-wide; visibility and de-overlap thin them further).
     this.labelIdx.clear()
@@ -301,6 +405,8 @@ export class SkyRenderer {
     this.fE = new Float32Array(fig.n)
     this.fN = new Float32Array(fig.n)
     this.fU = new Float32Array(fig.n)
+    const t = raTrig(fig.raRad)
+    this.fCosRa = t.cos; this.fSinRa = t.sin
     this.conLabelEnu = new Float32Array(fig.constellationLabels.length * 3)
     this.astLabelEnu = new Float32Array(fig.asterismLabels.length * 3)
     this.figTicked = false
@@ -413,6 +519,7 @@ export class SkyRenderer {
     const lutIx = (U: number) => (U <= 0 ? 0 : U >= 1 ? 256 : (U * 256) | 0)
 
     const lst = lstRad(utcMs, s.lon)
+    const cosLst = Math.cos(lst), sinLst = Math.sin(lst)
     const sinLat = Math.sin(s.lat * DEG)
     const cosLat = Math.cos(s.lat * DEG)
 
@@ -428,33 +535,32 @@ export class SkyRenderer {
     const twPen = twilightPenaltyMag(sun.alt)
     const k = extinctionCoeff(aod)
     const globalLim = nelm - moonPen - twPen
-    this.globalLim = globalLim
     this.magStopBound = globalLim   // Δm_ext, Δm_ld ≥ 0 ⇒ nothing fainter can show
-    const scores8 = domeScores8(s.lightDome)
-    this.scores8 = scores8
+    this.scores8 = domeScores8(s.lightDome)
     this.extK = k
-    const ratio = domeSkyRatio(s.sqm)
-    this.domeRatio = ratio
+    this.domeRatio = domeSkyRatio(s.sqm)
+    this.buildLdLut()
     // Clouds by layer and altitude (transLut) dim each star; a full opaque deck
     // passes nothing. Fog (fogLut) adds extinction along the slant path.
 
     let visible = 0
     const cat = this.catalog
     if (cat) {
-      const { raRad, sinDec, cosDec, mag, n } = cat
+      const { sinDec, cosDec, mag, n } = cat
+      const cRa = this.sCosRa, sRa = this.sSinRa
       for (let i = 0; i < n; i++) {
-        const ha = lst - raRad[i]
-        const cosHa = Math.cos(ha)
+        // Records are mag-sorted: nothing past the limiting magnitude can show.
+        if (mag[i] > globalLim) { this.sAlpha.fill(0, i); break }
+        const cosHa = cosLst * cRa[i] + sinLst * sRa[i]
         const U0 = sinDec[i] * sinLat + cosDec[i] * cosLat * cosHa
-        if (U0 <= -0.02 || mag[i] > globalLim) { this.sAlpha[i] = 0; continue }
+        if (U0 <= -0.02) { this.sAlpha[i] = 0; continue }
         const U = refractU(U0)
         if (U <= 0) { this.sAlpha[i] = 0; continue }
-        const E = -cosDec[i] * Math.sin(ha) * RF_SCALE
+        const sinHa = sinLst * cRa[i] - cosLst * sRa[i]
+        const E = -cosDec[i] * sinHa * RF_SCALE
         const N = (sinDec[i] * cosLat - cosDec[i] * sinLat * cosHa) * RF_SCALE
         this.sE[i] = E; this.sN[i] = N; this.sU[i] = U
-        const altDeg = Math.asin(Math.min(1, U)) / DEG
-        const azDeg = (Math.atan2(E, N) / DEG + 360) % 360
-        const dmLd = domeDeltaMag(Math.min(LD_GLOW_CAP, ldTent(scores8, azDeg)), altDeg, ratio)
+        const dmLd = this.ldDm(E, N, U)
         const ix = lutIx(U)
         const dmExt = k * (airmass(U) - 1) + fl[ix]
         const margin = globalLim - dmLd - dmExt - mag[i]
@@ -462,6 +568,7 @@ export class SkyRenderer {
         visible += tl[ix]        // a star behind cloud counts as partly seen
         this.sAlpha[i] = starAlpha(margin) * tl[ix]
       }
+      this.groupStars(cat, globalLim - FAINT_COLOR_MARGIN)
     }
 
     // Planets: the same visibility model as catalog stars.
@@ -473,9 +580,7 @@ export class SkyRenderer {
       const E = -cd * Math.sin(ha) * RF_SCALE, N = (sd * cosLat - cd * sinLat * cosHa) * RF_SCALE
       this.plE[i] = E; this.plN[i] = N; this.plU[i] = U
       if (U <= 0) { this.plAlpha[i] = 0; return }
-      const altDeg = Math.asin(Math.min(1, U)) / DEG
-      const azDeg = (Math.atan2(E, N) / DEG + 360) % 360
-      const margin = globalLim - domeDeltaMag(Math.min(LD_GLOW_CAP, ldTent(scores8, azDeg)), altDeg, ratio)
+      const margin = globalLim - this.ldDm(E, N, U)
         - k * (airmass(U) - 1) - fl[lutIx(U)] - pl.mag
       this.plAlpha[i] = margin > 0 ? starAlpha(margin) * tl[lutIx(U)] : 0
     })
@@ -515,21 +620,19 @@ export class SkyRenderer {
     const gFac = grainDarknessFactor(globalLim)
     this.grainOn = !!grain && gFac > 0.02
     if (grain && this.grainOn) {
+      const cRa = this.gCosRa, sRa = this.gSinRa
       for (let i = 0; i < grain.n; i++) {
-        const ha = lst - grain.raRad[i]
-        const cosHa = Math.cos(ha)
+        const cosHa = cosLst * cRa[i] + sinLst * sRa[i]
         const U0 = grain.sinDec[i] * sinLat + grain.cosDec[i] * cosLat * cosHa
         if (U0 <= -0.02) { this.gAlpha[i] = 0; continue }
         const U = refractU(U0)
         if (U <= 0) { this.gAlpha[i] = 0; continue }
-        const E = -grain.cosDec[i] * Math.sin(ha) * RF_SCALE
+        const sinHa = sinLst * cRa[i] - cosLst * sRa[i]
+        const E = -grain.cosDec[i] * sinHa * RF_SCALE
         const N = (grain.sinDec[i] * cosLat - grain.cosDec[i] * sinLat * cosHa) * RF_SCALE
         this.gE[i] = E; this.gN[i] = N; this.gU[i] = U
-        const altDeg = Math.asin(Math.min(1, U)) / DEG
-        const azDeg = (Math.atan2(E, N) / DEG + 360) % 360
         const gix = lutIx(U)
-        const dm = domeDeltaMag(Math.min(LD_GLOW_CAP, ldTent(scores8, azDeg)), altDeg, ratio)
-          + k * (airmass(U) - 1) + fl[gix]
+        const dm = this.ldDm(E, N, U) + k * (airmass(U) - 1) + fl[gix]
         this.gAlpha[i] = GRAIN_ALPHA * grain.w[i] * Math.exp(-LN10_04 * dm) * gFac * tl[gix]
       }
     }
@@ -537,11 +640,12 @@ export class SkyRenderer {
     // Figure vertices and label anchors: same rotation, no visibility gating.
     const fig = this.figures
     if (fig) {
+      const cRa = this.fCosRa, sRa = this.fSinRa
       for (let i = 0; i < fig.n; i++) {
-        const ha = lst - fig.raRad[i]
-        const cosHa = Math.cos(ha)
+        const cosHa = cosLst * cRa[i] + sinLst * sRa[i]
+        const sinHa = sinLst * cRa[i] - cosLst * sRa[i]
         this.fU[i] = refractU(fig.sinDec[i] * sinLat + fig.cosDec[i] * cosLat * cosHa)
-        this.fE[i] = -fig.cosDec[i] * Math.sin(ha) * RF_SCALE
+        this.fE[i] = -fig.cosDec[i] * sinHa * RF_SCALE
         this.fN[i] = (fig.sinDec[i] * cosLat - fig.cosDec[i] * sinLat * cosHa) * RF_SCALE
       }
       const labelEnu = (labels: FigureLabel[], out: Float32Array) => {
@@ -804,18 +908,8 @@ export class SkyRenderer {
     const m = this.mGal, me = this.mEcl
     const k = this.extK
     const bandScale = this.bandScale, zodScale = this.zodScale
-    const ratio = this.domeRatio
     const transLut = this.transLut, fogLut = this.fogLut
     const sunC = this.sunEclCos, sunS = this.sunEclSin
-
-    // Light-dome glow by azimuth, tabulated once per frame (the per-pixel tent
-    // interpolation + degree conversion was a measurable chunk of the loop).
-    const GLOW_N = 512
-    const glowLut = this.glowLut
-    for (let i = 0; i < GLOW_N; i++) {
-      glowLut[i] = Math.min(LD_GLOW_CAP, ldTent(this.scores8, (i * 360) / GLOW_N))
-    }
-    const AZ_TO_LUT = GLOW_N / (2 * Math.PI)
     const SIN_BMAX = Math.sin(MW_B_MAX * DEG)
     const COS_ELONG_MIN = -0.26     // ε ≳ 105°: zodiacal contribution < 1 luma
 
@@ -833,12 +927,7 @@ export class SkyRenderer {
         const U = ly * cam.uz + lz * cam.fz            // cam.rz === 0
         if (U < 0) continue                            // below the horizon
 
-        // altDeg ≈ asin(U) in degrees (5th-order series; < 0.5° error at 60°,
-        // only shapes the glow-vs-altitude falloff so that's plenty).
-        const altDeg = U * (1 + U * U * (0.1667 + 0.075 * U * U)) * 57.29578
-        let az = Math.atan2(E, N) * AZ_TO_LUT
-        if (az < 0) az += GLOW_N
-        const dmLd = domeDeltaMag(glowLut[az | 0], altDeg, ratio)
+        const dmLd = this.ldDm(E, N, U)
         const lix = U >= 1 ? 256 : (U * 256) | 0
         const att = Math.exp(-LN10_04 * (dmLd + k * (airmass(U) - 1) + fogLut[lix])) * transLut[lix]
         if (att < 0.02) continue
@@ -937,10 +1026,7 @@ export class SkyRenderer {
       const s = (2 * Math.tan((d.fieldDeg * DEG) / 2)) / size      // rad per sprite px
       const half = c0 * s * Math.hypot(nx, ny)
       if (pc.x + half < 0 || pc.x - half > this.W || pc.y + half < 0 || pc.y - half > this.H) continue
-      const altDeg = Math.asin(Math.min(1, U)) / DEG
-      let az = Math.atan2(e[9 * i], e[9 * i + 1]) / DEG
-      if (az < 0) az += 360
-      const dmLd = domeDeltaMag(Math.min(LD_GLOW_CAP, ldTent(this.scores8, az)), altDeg, this.domeRatio)
+      const dmLd = this.ldDm(e[9 * i], e[9 * i + 1], U)
       const lix = U >= 1 ? 256 : (U * 256) | 0
       const att = Math.exp(-LN10_04 * (dmLd + this.extK * (airmass(U) - 1) + this.fogLut[lix])) * this.transLut[lix]
       ctx.globalAlpha = Math.min(1, this.bandScale * att)
@@ -980,13 +1066,12 @@ export class SkyRenderer {
     ctx.globalAlpha = 1
   }
 
-  // ── Point stars, batched by color bin (mag-ascending within each bin) ────────
+  // ── Point stars, batched by drawn color (mag-ascending within each bin) ──────
   private drawStars(cam: ReturnType<SkyRenderer['camera']>) {
     const cat = this.catalog
     if (!cat) return
     const ctx = this.ctx
-    const { order, binStart, mag } = cat
-    const faintAt = this.globalLim - FAINT_COLOR_MARGIN
+    const { mag } = cat
     const rScale = this.rScale()
     const wLim = this.W + 4, hLim = this.H + 4
     const TWO_PI = 2 * Math.PI
@@ -1023,24 +1108,16 @@ export class SkyRenderer {
         ctx.globalCompositeOperation = 'source-over'
       }
     }
-    const fill = (b: number, faint: boolean) => {
-      const c = (faint ? STAR_COLORS_FAINT : STAR_COLORS)[b]
+    // This tick's visible stars, grouped by drawn color (groupStars): one
+    // fillStyle per group, the faint (desaturated) half of each bin second.
+    const gs = this.groupStart, idx = this.drawIdx
+    for (let g = 0; g < 2 * COLOR_BINS; g++) {
+      if (gs[g] === gs[g + 1]) continue
+      const b = g >> 1
+      const c = (g & 1 ? STAR_COLORS_FAINT : STAR_COLORS)[b]
       ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`
-    }
-
-    // Stars below 30° whose color shifts redder (reddenBins) are deferred and
-    // drawn afterwards in their shifted bin, keeping one fillStyle per batch.
-    const late: number[] = []   // packed: x, y, catalog index, shifted bin
-
-    for (let b = 0; b < COLOR_BINS; b++) {
-      fill(b, false)
-      let faint = false
-      for (let j = binStart[b]; j < binStart[b + 1]; j++) {
-        const i = order[j]
-        const m = mag[i]
-        if (m > this.magStopBound) break     // bin is mag-sorted
-        const a = this.sAlpha[i]
-        if (a <= 0) continue
+      for (let j = gs[g]; j < gs[g + 1]; j++) {
+        const i = idx[j]
         const E = this.sE[i], N = this.sN[i], U = this.sU[i]
         const dz = E * cam.fx + N * cam.fy + U * cam.fz
         if (dz <= 0.001) continue
@@ -1049,22 +1126,8 @@ export class SkyRenderer {
         if (x < -4 || x > wLim) continue
         const y = cam.cy - k * (E * cam.ux + N * cam.uy + U * cam.uz)
         if (y < -4 || y > hLim) continue
-        const shift = U < 0.5 ? reddenBins(U) : 0
-        if (shift > 0) { late.push(x, y, i, Math.min(COLOR_BINS - 1, b + shift)); continue }
-        if (!faint && m > faintAt) { fill(b, true); faint = true }
-        plot(x, y, m, this.sAlpha[i], b, i)
+        plot(x, y, mag[i], this.sAlpha[i], b, i)
       }
-    }
-
-    // Reddened low stars, grouped by their shifted bin.
-    const idx = Array.from({ length: late.length / 4 }, (_, q) => q)
-      .sort((p, q) => late[4 * p + 3] - late[4 * q + 3])
-    let cur = -1, curFaint = false
-    for (const q of idx) {
-      const i = late[4 * q + 2], b = late[4 * q + 3], m = mag[i]
-      const faint = m > faintAt
-      if (b !== cur || faint !== curFaint) { fill(b, faint); cur = b; curFaint = faint }
-      plot(late[4 * q], late[4 * q + 1], m, this.sAlpha[i], b, i)
     }
     ctx.globalAlpha = 1
   }
@@ -1276,7 +1339,7 @@ export class SkyRenderer {
     ctx.textBaseline = 'alphabetic'
     // 1. Brightest named stars: right of the star, else left of it.
     const cat = this.catalog
-    if (cat) {
+    if (cat && this.layers.starNames) {
       const fs = Math.round(10 * rScale)
       ctx.font = `${fs}px "IBM Plex Mono", monospace`
       ctx.fillStyle = 'rgba(200,212,238,0.72)'
@@ -1286,7 +1349,7 @@ export class SkyRenderer {
         const p = proj(this.sE[i], this.sN[i], this.sU[i])
         if (!p) continue
         const text = name.toUpperCase()
-        const w = ctx.measureText(text).width
+        const w = this.textWidth(`star${fs}`, text)
         const y = p.y + 1.8 * rScale
         for (const x of [p.x + 3 * rScale, p.x - 3 * rScale - w]) {
           if (!free(x, y - fs * 0.75, x + w, y + fs * 0.2)) continue
@@ -1314,7 +1377,7 @@ export class SkyRenderer {
       const dim = 1 - 0.35 * this.cloudFrac
       const centered = (
         labels: FigureLabel[], enu: Float32Array, text: (l: FigureLabel) => string,
-        fs: number, rgbStr: string, alpha: number, offsets: readonly (readonly [number, number])[],
+        font: string, fs: number, rgbStr: string, alpha: number, offsets: readonly (readonly [number, number])[],
       ) => {
         for (let j = 0; j < labels.length; j++) {
           const U = enu[3 * j + 2]
@@ -1322,7 +1385,7 @@ export class SkyRenderer {
           const p = proj(enu[3 * j], enu[3 * j + 1], U)
           if (!p) continue
           const t = text(labels[j])
-          const w = ctx.measureText(t).width
+          const w = this.textWidth(font, t)
           const altFade = Math.min(1, (Math.asin(U) / DEG - 2) / 8)
           const self = labels[j].name.toLowerCase()
           // Offsets: [dx in half-label-widths + gap, dy in font sizes].
@@ -1347,14 +1410,14 @@ export class SkyRenderer {
         const fs = Math.round(9.5 * rScale)
         ctx.font = `500 ${fs}px "IBM Plex Sans", system-ui, sans-serif`
         setLetterSpacing(ctx, 0.02 * fs)
-        centered(fig.asterismLabels, this.astLabelEnu, l => l.name, fs, '232,204,148', 0.82, [[0, 0], [0, 1.4], [0, -1.4]])
+        centered(fig.asterismLabels, this.astLabelEnu, l => l.name, `ast${fs}`, fs, '232,204,148', 0.82, [[0, 0], [0, 1.4], [0, -1.4]])
       }
       // 3. Constellations: spaced small caps, the quietest layer.
       if (this.layers.constellations) {
         const fs = Math.round(8.5 * rScale)
         ctx.font = `500 ${fs}px "IBM Plex Sans", system-ui, sans-serif`
         setLetterSpacing(ctx, 0.22 * fs)
-        centered(fig.constellationLabels, this.conLabelEnu, l => l.name.toUpperCase(), fs, '138,162,214', 0.62, [[0, 0], [0, 1.3], [0, -1.3]])
+        centered(fig.constellationLabels, this.conLabelEnu, l => l.name.toUpperCase(), `con${fs}`, fs, '138,162,214', 0.62, [[0, 0], [0, 1.3], [0, -1.3]])
       }
       setLetterSpacing(ctx, 0)
     }
