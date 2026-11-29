@@ -396,6 +396,25 @@
     display: inline;
     min-width: 0;
   }
+
+  /* Sky View conditions panel: five per row, values only, so it stays a thin
+     strip above the sky instead of three rows. The grade colour carries what
+     the hidden sub-lines would say. Values never wrap, so the panel height (and
+     the scrubber under the thumb) stays put while scrubbing; the rare long
+     value (wind with gusts) drops a size to fit its column. */
+  .sky-hud {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px 6px;
+    padding: 6px 8px 5px;
+    letter-spacing: 0.03em;
+  }
+  .sky-hud-sub {
+    display: none;
+  }
+  .sky-hud-v-long {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
 }
 
 /* ── Touch hit areas ─────────────────────────────────────────────────────────

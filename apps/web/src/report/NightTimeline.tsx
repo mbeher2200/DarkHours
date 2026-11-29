@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useContext, useSyncExternalStore } from 'react'
+import { useState, useEffect, useMemo, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import type { SkyEvent, WeatherPoint, CurrentHaze } from '../types'
 import { formatTime, formatDayTime, fmtTempValue, tempUnitLabel, fmtWindSpeed, windUnitLabel, moonUpAt, formatAge, formatIssuedUtc } from '../format'
 import { InfoTip } from '../shared'
@@ -8,6 +8,27 @@ import { cell } from './common'
 import { SkyTimeContext } from './skyTime'
 
 // ── Weather table ────────────────────────────────────────────────────────────
+
+/**
+ * A forecast row that highlights itself while the Sky View shows its time. It
+ * subscribes to "is this my row" only, so a scrub re-renders the two rows whose
+ * answer flips; the cells come in as already-built children and are reused.
+ */
+function SkyLinkedRow({ ts, className, subscribe, getRow, children }: {
+  ts: number
+  className: string | undefined
+  subscribe: (cb: () => void) => () => void
+  getRow: (() => number | null) | null
+  children: ReactNode
+}) {
+  const selected = useSyncExternalStore(subscribe, () => getRow?.() === ts, () => false)
+  return (
+    <tr className={[className, selected ? 'wx-row-sky-sel' : null].filter(Boolean).join(' ') || undefined}
+      aria-current={selected ? 'time' : undefined}>
+      {children}
+    </tr>
+  )
+}
 
 export function WeatherTable({ points, events = [], tz, imperial, moonrise, moonset, moonPhaseName = null, moonIlluminationPct = null, isFetching = false, cathodeSnap = false, wxSource = null, wxFetchedAt = null, currentHaze = null }: {
   points: WeatherPoint[]
@@ -38,11 +59,11 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
   })()
   const visiblePoints = points.filter(p => { const t = new Date(p.time).getTime(); return t >= sunsetTs && t <= sunriseTs })
 
-  // Sky View link: highlight the forecast row it shows; a row's time jumps it there.
+  // Sky View link: a row's time jumps the Sky View there. The highlight of the
+  // row it shows lives in SkyLinkedRow, so a scrub re-renders two rows, not the table.
   const skyStore = useContext(SkyTimeContext)?.store ?? null
   const subscribeSky = useCallback(
     (cb: () => void) => (skyStore ? skyStore.subscribe(cb) : () => {}), [skyStore])
-  const skyRow = useSyncExternalStore(subscribeSky, () => skyStore?.getRow() ?? null, () => null)
   const canJump = useSyncExternalStore(subscribeSky, () => skyStore?.hasView() ?? false, () => false)
   const visibleEvents = events.filter(e => {
     const t = new Date(e.time).getTime()
@@ -273,9 +294,8 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
               const dewSpread = p.temperature_c != null && p.dew_point_c != null ? p.temperature_c - p.dew_point_c : null
               const dewGate  = dewSpread != null && dewSpread <= 5
               return (
-                <tr key={`wx-${i}`}
-                  className={[astroShadeCls, skyRow === row.ts ? 'wx-row-sky-sel' : null].filter(Boolean).join(' ') || undefined}
-                  aria-current={skyRow === row.ts ? 'time' : undefined}>
+                <SkyLinkedRow key={`wx-${i}`} ts={row.ts} className={astroShadeCls}
+                  subscribe={subscribeSky} getRow={skyStore ? skyStore.getRow : null}>
                   <td className="wx-time">
                     {canJump ? (
                       <button type="button" className="wx-time-btn"
@@ -354,7 +374,7 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                 )}
             </>)}
                 </td>
-                </tr>
+                </SkyLinkedRow>
               )
             })}
           </tbody>

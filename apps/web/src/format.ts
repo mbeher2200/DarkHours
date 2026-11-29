@@ -13,14 +13,24 @@ export function defaultImperial(): boolean {
   return navigator.language === 'en-US' || navigator.language.startsWith('en-US')
 }
 
+// One formatter per timezone: constructing an Intl.DateTimeFormat costs ~30×
+// a format call, and the Sky View formats the scrubbed time on every frame.
+const timeFormatters = new Map<string, Intl.DateTimeFormat>()
+function timeFormatter(tz: string): Intl.DateTimeFormat {
+  let f = timeFormatters.get(tz)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz })
+    timeFormatters.set(tz, f)
+  }
+  return f
+}
+
 // " 6:47 PM"  — space-padded 12-hour, no date (mirrors FormatCtx.fmt_time)
 export function formatTime(iso: string | null, tz: string): string {
   if (!iso) return '—'
   try {
     const d = new Date(iso)
-    const parts = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz,
-    }).formatToParts(d)
+    const parts = timeFormatter(tz).formatToParts(d)
     const hour = parts.find(p => p.type === 'hour')?.value ?? '0'
     const min  = parts.find(p => p.type === 'minute')?.value ?? '00'
     const ampm = parts.find(p => p.type === 'dayPeriod')?.value ?? 'AM'
