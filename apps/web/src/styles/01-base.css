@@ -65,6 +65,24 @@ html, body {
   text-align: center;
   margin-bottom: 12px;
 }
+/* Site links, top-left; mirrors the night-vision toggle top-right. */
+.masthead-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 16px;
+  padding: 6px 0;
+  font: 500 12px var(--sans);
+  letter-spacing: 0.01em;
+}
+.masthead-nav a {
+  color: var(--text-dim);
+  text-decoration: none;
+}
+.masthead-nav a:hover {
+  color: var(--accent);
+}
 
 /* ── Page footer (colophon) ────────────────────────────────────────────────
    Lives here, not with the report sections, because the footer renders on the

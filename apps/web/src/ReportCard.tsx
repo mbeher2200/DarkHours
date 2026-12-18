@@ -38,7 +38,7 @@ function autoFetchCalendar(lat: number, lon: number, start: string): Promise<Cal
   return p
 }
 
-// Same idea as the calendar cache above, applied to Find Sky Nearby.
+// Same idea as the calendar cache above, applied to Nearby Dark Sky.
 // Nearby search stays manual/opt-in (no auto-fire) — this only restores a
 // search the user already ran for this location when the card remounts (e.g.
 // after visiting another location and coming back). Keyed by lat,lon,radius
@@ -309,7 +309,7 @@ export default function ReportCard({
   } else if (r.night_start && r.night_end) {
     darkStr = 'None (moon up all night)'
   } else {
-    darkStr = 'None (no astronomical darkness at this latitude/date)'
+    darkStr = 'None (never fully dark here)'
   }
   if (r.dark_cycle) {
     darkStr += `  ·  avg ${r.dark_cycle.mean_hours}h  ±${r.dark_cycle.stdev_hours}h over lunar cycle`
@@ -355,7 +355,7 @@ export default function ReportCard({
         : darkStr
     }
     if (clearDarkIntervals.length === 0) {
-      return r.dark_intervals.length > 0 ? 'None (clouded out during dark window)' : darkStr
+      return r.dark_intervals.length > 0 ? 'None (clouded out)' : darkStr
     }
     const spans = clearDarkIntervals.map(([s, e]) => `${formatTime(s, tz)} – ${formatTime(e, tz)}`).join(',  ')
     return `${formatHm(clearDarkHours!)}  (${spans} ${tzZ})`
@@ -550,7 +550,7 @@ export default function ReportCard({
             <div className="overall-label">{scoreLabel(r.score)}</div>
           </div>
           <div className="overall-sub">
-            <InfoTip tip={<>Weighted geometric mean of Weather 40% · Lunar 25% · Dark Hours 25% · Dark Sky 10% (weights redistribute when a factor is unavailable). Geometric means one hard zero — a full moon, a total washout — zeroes the whole night, just like it does in the field. Clouds also get a veto: below 4/10 on weather the night is capped at its weather score, because no amount of moonless dark sky makes an overcast night shootable.</>}>
+            <InfoTip tip={<>Weather 40%, Lunar 25%, Dark Hours 25%, Dark Sky 10%. One bad factor drags it down, and weather under 4 caps it.</>}>
               0–10 composite score
             </InfoTip>
           </div>
@@ -578,25 +578,22 @@ export default function ReportCard({
           <MetaRow
             k="Light Pollution"
             v={shortLps}
-            tip={<>Bortle class 1 (pristine) to 9 (inner city), derived from satellite radiance{lp?.source ? ` (${lp.source})` : ''}. SQM is zenith sky brightness in mag/arcsec² — each +1 is ~2.5× darker; 21.7+ is a genuinely dark site.</>}
+            tip={<>Bortle: 1 darkest, 9 city. SQM: higher is darker.</>}
             score={r.score_components.bortle}
-            scoreTip={<>10% of the composite — the Bortle class at this location. Fixed for the spot; the only lever is going somewhere darker (see Find Sky Nearby).</>}
           />
         )}
 
         <MetaRow
           k="Dark Hours"
           v={darkStrCard}
-          tip={<>Hours you can actually shoot: astronomical darkness (sun ≥18° below the horizon), minus moon interference, minus hours clouded over (&gt;50% cover). The bar beside it rates the astronomy alone, so a clouded-out night reads "None" here next to a high bar.</>}
+          tip={<>Hours of full darkness with no moon and under 50% cloud. The bar ignores clouds.</>}
           score={r.score_components.dark}
-          scoreTip={<>25% of the composite — tonight's moon-free dark hours measured against this lunar cycle's best, so the score reflects what this month can actually offer. Astronomy only: it answers "how good is the sky geometry tonight", not "will you get to use it". Clouds are scored under Weather, and veto the overall score when the night is unshootable.</>}
         />
         {showWeather && r.weather_score != null && (
           <MetaRow
             k="Weather"
             v={`${r.weather_score.toFixed(1)}/10${r.wx_source ? `  ·  ${r.wx_source}` : ''}`}
             score={r.score_components.weather}
-            scoreTip={<>40% of the composite, and a veto below 4/10 — under that line the whole night is capped at this score. Hourly condition ratings averaged across the night, with dark-window hours weighted 3× over twilight. Clouds dominate; then seeing, transparency, and wind. Low and mid cloud block outright; high cirrus counts for 0.8 of that, since it dims and bloats stars rather than hiding them. Dew risk shades an hour by up to 20% and never more, since it is manageable in the field.</>}
           />
         )}
         {showWeather && r.wx_pending && <MetaRow k="Weather" v="Pending  (beyond the ~16-day forecast horizon)" />}
@@ -605,7 +602,6 @@ export default function ReportCard({
         <MetaRow k="Lunar Conditions" v={moonStrCard}
           icon={<MoonPhaseSvg phaseName={r.phase_name} illuminationPct={r.illumination_pct} size={20} />}
           score={r.score_components.moon}
-          scoreTip={<>25% of the composite — scattered-moonlight model: phase, moon altitude, and hours above the horizon, distance-corrected. A bright moon that sets early can still score well.</>}
         />
         </div>
         </div>
@@ -618,8 +614,7 @@ export default function ReportCard({
         <summary>Planning Tools{planningBrief && <span className="sum-brief"> · {planningBrief}</span>}</summary>
         <div className="planning-tools-body">
           <div className="planning-tool">
-            <h4 className="planning-tool-title">Find Sky Nearby</h4>
-            <p className="planning-tool-subtitle">Search for better sky in other locations</p>
+            <h4 className="planning-tool-title">Nearby Dark Sky</h4>
             <div className="nearby-body">
               {(nearbyState.phase === 'done' || nearbyState.phase === 'error') && (
                 <button
@@ -789,7 +784,7 @@ export default function ReportCard({
                 <TargetsTable targets={r.visible_targets} report={r} />
                 {primeDSOs.length === 0 && showerTargets.length === 0 && (
                   <p className="sat-notice" style={{ paddingTop: 10 }}>
-                    No deep-sky targets meet prime criteria (≥40° altitude, ≥1h window) this night.
+                    No deep-sky targets above 40° for an hour tonight.
                   </p>
                 )}
               </>
@@ -802,7 +797,7 @@ export default function ReportCard({
         // Deliberately collapsed by default — reference material, not verdict.
         // The .sum-brief keeps the takeaway visible without expanding.
         <details id="report-satellites" className="sat-section">
-          <summary>Satellite Ephemeris{satBrief && <span className="sum-brief"> · {satBrief}</span>}</summary>
+          <summary>Satellite Passes{satBrief && <span className="sum-brief"> · {satBrief}</span>}</summary>
           <div className="sat-body">
             <SatellitePasses report={r} isFetching={isFetchingDetails} cathodeSnap={cathodeSnap} />
           </div>

@@ -14,14 +14,24 @@
 
   .masthead {
     margin-bottom: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .masthead-nav {
+    position: static;
+    padding: 0;
   }
   .night-vision-toggle {
     position: static;
     display: flex;
     width: fit-content;
-    margin: 0 auto 12px;
   }
   .masthead h1 {
+    flex-basis: 100%;
+    justify-content: center;
     font-size: 1.375rem;
   }
   .card {

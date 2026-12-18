@@ -202,13 +202,13 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
               <tr>
                 <th>Time</th>
                 <th className="wx-cloud-col wx-cloud-hdr">
-                  <InfoTip tip={<>The weather icon and total cloud-cover % hang to the left; the telemetry stack breaks cloud out by altitude — high (&gt;20kft / &gt;6km), mid (&gt;6kft / &gt;2km), low (&lt;6kft / &lt;2km) — with more filled blocks meaning more cloud at that layer.</>}>
+                  <InfoTip tip={<>Cloud cover by altitude: high, mid, low.</>}>
                     Sky Cover at<br />Alt. ({imperial ? 'Feet' : 'Meters'})
                   </InfoTip>
                 </th>
                 {hasAtmos  && (
                   <th className="wx-atmos-col wx-atmos-hdr">
-                    <InfoTip tip={<>A segmented readout — more bars is better (Full = Optimal). C — Clarity (transparency): how cleanly light passes the air column (Optimal → Poor). S — Seeing: turbulence blur, steadier is better (under 1.5″ is pin-sharp, over 2.5″ smears stars, matters most at long focal lengths). Both from 7Timer's astro forecast.</>}>
+                    <InfoTip tip={<>C = clarity (transparency), S = seeing. More bars is better.</>}>
                       Clarity /<br />Seeing
                     </InfoTip>
                   </th>
@@ -228,11 +228,7 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                       <span className="wx-now-inner">
                         ▶ Now
                         {currentHaze?.hazy && (
-                          <InfoTip tip={<>Live station reading (WAQI): {currentHaze.pollutant.toUpperCase()} AQI sub-index {currentHaze.pm_value}
-                            {currentHaze.station ? ` at ${currentHaze.station}` : ''}
-                            {currentHaze.observed_at ? `, ${new Date(currentHaze.observed_at).toLocaleString()}` : ''} —
-                            above this app's haze threshold. The forecast rows above may not reflect this yet.
-                            {currentHaze.stale ? ' (cached — station temporarily unreachable)' : ''} Data: World Air Quality Index Project (waqi.info).</>}>
+                          <InfoTip tip={<>Nearby air quality station shows haze the forecast may have missed.</>}>
                             <span className="wx-cond-word"> · Haze (live)</span>
                           </InfoTip>
                         )}
