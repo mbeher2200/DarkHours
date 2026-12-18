@@ -2,7 +2,7 @@
 	"id": "/",
 	"name": "DarkHours",
 	"short_name": "DarkHours",
-	"description": "Precision Landscape Astrophotography Planning. Bortle class, ephemeris data, clear dark hours, weather conditions, and deep sky object viability in a single view.",
+	"description": "Night sky planner for landscape astrophotography.",
 	"lang": "en",
 	"dir": "ltr",
 	"start_url": "/",

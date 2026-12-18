@@ -149,13 +149,13 @@ export function MeteorShowerCard({ target, zhr, report }: {
       <div className="ms-header-row">
         <span className="ms-name">{target.name} Meteor Shower</span>
         <span className="ms-zhr">
-          <InfoTip tip={<>ZHR — zenithal hourly rate: meteors per hour for a single observer under a perfectly dark sky with the radiant overhead. Field counts run well below it.</>}>
+          <InfoTip tip={<>Meteors per hour under perfect skies.</>}>
             Peak ZHR {zhr}
           </InfoTip>
         </span>
         {w.local_rate_at_peak != null && (
           <span className="ms-local-rate">
-            <InfoTip tip={<>Peak ZHR adjusted for tonight's decay-from-peak, radiant altitude, and the limiting magnitude under your moonlit local sky — the rate you'd actually observe, not the idealized zenith figure.</>}>
+            <InfoTip tip={<>Expected rate from here tonight.</>}>
               ~{Math.round(w.local_rate_at_peak)}/hr locally
             </InfoTip>
           </span>
@@ -244,7 +244,7 @@ export interface MeteorAlert {
   state: 'ok' | 'degraded' | 'blocked'
   prefix: string           // plain-color lead-in — name, "active tonight", local rate
   warning: string | null   // red clause — leading comma through trailing period; null for 'ok'
-  suffix: string | null    // plain-color trailing sentence — the "consider another..." CTA; null for 'ok'
+  suffix: string | null    // plain-color trailing sentence; currently always null
   peakTimeLocal: string | null  // formatted local date+time of the shower's peak, or null if unsourced
 }
 
@@ -279,12 +279,12 @@ export function meteorShowerAlert(r: NightReport): MeteorAlert | null {
   // ReportCard.tsx uses.
   const peakIso = r.active_showers?.find(s => s.name === primary.name)?.peak_time_utc ?? null
   const peakTimeLocal = peakIso ? formatDayTime(peakIso, r.tz_name) : null
-  const rateSentence = `The estimated local rate is ~${Math.round(rate)} meteors per hour`
+  const headline = `${primary.name} meteor shower tonight, about ${Math.round(rate)} per hour from here`
 
   if (primary.viability === 'ok' || !reason) {
     return {
       shower: primary, state: 'ok',
-      prefix: `PREDICTED SKY EVENT: The ${primary.name} meteor shower is active tonight. ${rateSentence}.`,
+      prefix: `${headline}.`,
       warning: null,
       suffix: null,
       peakTimeLocal,
@@ -294,20 +294,20 @@ export function meteorShowerAlert(r: NightReport): MeteorAlert | null {
   if (reason === 'moonwash') {
     return {
       shower: primary, state: primary.viability,
-      prefix: `PREDICTED SKY EVENT: The ${primary.name} meteor shower is active tonight. ${rateSentence}`,
-      warning: `, but tonight's moonwash will severely degrade visibility globally.`,
-      suffix: ` Consider another night for better viewing.`,
+      prefix: headline,
+      warning: ', but the moon will wash most out.',
+      suffix: null,
       peakTimeLocal,
     }
   }
 
   // 'weather' | 'light pollution' | 'low radiant' — local issues, a different site can fix them.
-  const factor = reason === 'low radiant' ? 'low radiant altitude' : reason
+  const factor = reason === 'low radiant' ? 'a low radiant' : reason === 'weather' ? 'clouds' : reason
   return {
     shower: primary, state: primary.viability,
-    prefix: `PREDICTED SKY EVENT: The ${primary.name} meteor shower is active tonight. ${rateSentence}`,
-    warning: `, but this location's ${factor} will prevent visibility.`,
-    suffix: ` Consider another location for better viewing.`,
+    prefix: headline,
+    warning: `, but ${factor} will block most of it.`,
+    suffix: null,
     peakTimeLocal,
   }
 }
@@ -323,7 +323,7 @@ export function MeteorAlertBanner({ alert }: { alert: MeteorAlert }) {
       <div className="mab-sub-row">
         {alert.peakTimeLocal && (
           <span className="mab-peak-time">
-            <InfoTip tip={<>The statistically fitted peak moment — for broad showers, rates stay elevated for hours either side, not a knife-edge instant.</>}>
+            <InfoTip tip={<>Showers stay active for hours around the peak.</>}>
               Peaks {alert.peakTimeLocal} local
             </InfoTip>
           </span>

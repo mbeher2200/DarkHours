@@ -529,13 +529,8 @@ export function WmoIcon({ code, cloudCover, moonUp = false, moonPhaseName = null
   const skyObscured = cloudCover != null && cloudCover > 25
   if (!skyObscured && (aloftConfirmed || surfaceHazy)) {
     const label = aloftConfirmed && surfaceHazy ? 'Haze' : aloftConfirmed ? 'Haze: Aloft' : 'Haze: Surface'
-    const readings = [
-      aod != null ? `AOD ${aod.toFixed(2)} (satellite column)` : null,
-      pm25 != null ? `PM2.5 ${Math.round(pm25)} µg/m³ (surface)` : null,
-      visibilityM != null ? `visibility ${Math.round(visibilityM / 1000)} km` : null,
-    ].filter(Boolean).join(' · ')
     return (
-      <InfoTip tip={<>Smoke / aerosol haze — dims stars and flattens contrast even under a cloudless sky. {readings}. Penalized in the hourly rating past AOD 0.3 or PM2.5 35.</>}>
+      <InfoTip tip={<>Smoke or haze dimming the stars.</>}>
         <span className="wx-cond-word">{label}</span>
       </InfoTip>
     )

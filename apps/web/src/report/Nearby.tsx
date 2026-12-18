@@ -112,7 +112,7 @@ export function NearbyResults(
       {/* 1. Note when already at Bortle 1 — results still shown below */}
       {origin_bortle <= 1 && results.length > 0 && (
         <p className="sat-notice">
-          Already at Bortle {origin_bortle}{sqmStr} — showing other Bortle 1 sites within {fmtRadiusDist(radius_miles, imperial)}.
+          Already Bortle {origin_bortle}. Other Bortle 1 sites within {fmtRadiusDist(radius_miles, imperial)}:
         </p>
       )}
 
@@ -120,8 +120,8 @@ export function NearbyResults(
       {results.length === 0 && (
         <p className="sat-notice">
           {origin_bortle <= 1
-            ? `No other Bortle 1 sites found within ${fmtRadiusDist(radius_miles, imperial)}.`
-            : `No significantly darker sky found within ${fmtRadiusDist(radius_miles, imperial)}.`
+            ? `No other Bortle 1 sites within ${fmtRadiusDist(radius_miles, imperial)}.`
+            : `Nothing much darker within ${fmtRadiusDist(radius_miles, imperial)}.`
           }
           {best_available && origin_bortle > 1 && (
             <> Closest darker spot: <span className={nearbyBortleClass(best_available.bortle_class)}>Bortle {best_available.bortle_class}</span>, {distOf(best_available)} {best_available.direction}{formatDriveTime(best_available.drive_minutes) ? ` · ${formatDriveTime(best_available.drive_minutes)} drive` : ''}  ({placeNode(best_available)})</>

@@ -31,9 +31,9 @@ interface HistoryEntry {
 // Sample locations offered on the empty state and on a not-found error.
 // Tuple: [button label, geocoder query, one-line hook].
 const SAMPLE_REPORTS: [string, string, string][] = [
-  ['Sedona, AZ',         'Sedona, Arizona',                          'Bortle 7 suburb — the dark-sky finder at work'],
-  ['Death Valley, CA',   'Death Valley, California',                 'Bortle 1 — pristine desert benchmark'],
-  ['Cherry Springs, PA', 'Cherry Springs State Park, Pennsylvania',  'Bortle 2 — the East Coast classic'],
+  ['Sedona, AZ',         'Sedona, Arizona',                          'Bortle 7. Try the nearby dark sky search from here.'],
+  ['Death Valley, CA',   'Death Valley, California',                 'One of the darkest places in the US.'],
+  ['Cherry Springs, PA', 'Cherry Springs State Park, Pennsylvania',  'Bortle 2, the best-known dark site in the East.'],
 ]
 
 type PlaceItem =
@@ -581,12 +581,16 @@ export default function App() {
       </svg>
 
       <header className="masthead">
+        <nav className="masthead-nav" aria-label="DarkHours sites">
+          <a href="/blog/">Blog</a>
+          <a href="/dark-sky/">Dark Sky Guides</a>
+        </nav>
         <button
           type="button"
           className={`night-vision-toggle${redMode ? ' active' : ''}`}
           onClick={() => setRedMode(v => !v)}
           aria-pressed={redMode}
-          title="Red light mode — night vision"
+          title="Red light to protect your night vision"
         >
           <span className="nv-switch" aria-hidden="true"><span className="nv-thumb" /></span>
           <span>Night vision</span>
@@ -840,7 +844,7 @@ export default function App() {
                 : <span className="scope-item"><span className="scope-brk">[■]</span>Weather</span>
               }
               <span className="scope-item"><span className="scope-brk">[■]</span>Targets &amp; Milky Way</span>
-              <span className="scope-item"><span className="scope-brk">[■]</span>Space Weather Events</span>
+              <span className="scope-item"><span className="scope-brk">[■]</span>Aurora</span>
               <span className="scope-item"><span className="scope-brk">[■]</span>Meteor Showers</span>
               {wxForecastUnavailable
                 ? <span className="scope-item scope-dim"><span className="scope-brk">[ ]</span>Clear Dark Hours<span className="scope-diag"> · Out of range</span></span>
@@ -897,13 +901,10 @@ export default function App() {
       {!report && !loading && !error && (
         <div className="card empty-state">
           <div className="es-copy">
-            <p className="es-headline">Built for landscape astrophotography. Not for subscriptions.</p>
+            <p className="es-headline">A night sky planner for landscape astrophotography.</p>
             <p className="es-body">
-              Most of us only get a handful of clear, dark hours each month to do what we love.{' '}
-              <a href="/blog/my-astrophotography-origin-story-and-a-new-app/" target="_blank" rel="noreferrer">
-                I built DarkHours because I needed a highly precise predictive tool for my own landscape astrophotography
-              </a>
-              . It's open-source, free, and designed to help make the most of every dark hour.
+              See how good the night will be, and what's up in the sky.
+              DarkHours is free, open source, and will never require an email address.
             </p>
           </div>
 
@@ -923,9 +924,9 @@ export default function App() {
           </div>
 
           <div className="es-caps-more">
-            <span className="es-cap-k es-caps-more-label">Plus the fundamentals:</span>
+            <span className="es-cap-k es-caps-more-label">Also included:</span>
             <p className="es-caps-more-body">
-              Bortle class & SQM analysis, clear weather dark hours calculations, seeing & transparency forecasts, and cloud layers by altitude. Also a one-tap red night-vision mode for checking the forecast at 2 AM without losing your dark adaptation. Every metric sourced and time-stamped. Free, open-source, no account required.
+              Bortle class, SQM, seeing and transparency forecasts, and a red night-vision mode to help keep your dark adaptation when using it at night.
             </p>
           </div>
 
@@ -937,66 +938,39 @@ export default function App() {
             <div className="es-faq-item">
               <h3 className="es-faq-q">What is Bortle class?</h3>
               <p className="es-faq-a">
-                The Bortle scale rates night sky darkness from 1 (the darkest skies on Earth) to 9 (inner-city glow).
-                DarkHours calculates it from measured light pollution data at your exact coordinates. Read more on{' '}
-                <a href="https://en.wikipedia.org/wiki/Bortle_scale" target="_blank" rel="noreferrer">Wikipedia</a>.
+                It's a 1 to 9 scale for how dark the sky is. 1 is about as dark as it gets on Earth, and 9 is a
+                city center. DarkHours estimates it for your exact spot from satellite light pollution data.{' '}
+                <a href="https://en.wikipedia.org/wiki/Bortle_scale" target="_blank" rel="noreferrer">Wikipedia</a> has more.
               </p>
             </div>
             <div className="es-faq-item">
-              <h3 className="es-faq-q">Why a geometric mean instead of an average for the Night Quality Score?</h3>
+              <h3 className="es-faq-q">How is the night score calculated?</h3>
               <p className="es-faq-a">
-                A plain average lets three good numbers hide one dealbreaker: a night with perfect moonlight and
-                clear skies could still score well despite crushing light pollution. A geometric mean can't hide it:
-                one bad factor drags the whole score down, the same way a cloudy night ruins a shoot regardless of
-                how dark it is otherwise.
+                Weather counts for 40%, moonlight and dark hours 25% each, and light pollution 10%. They're
+                combined with a geometric mean instead of an average, so one bad factor pulls the whole score
+                down. And if the weather scores under 4, the night can't score higher than the weather does.
               </p>
             </div>
             <div className="es-faq-item">
-              <h3 className="es-faq-q">How accurate is the moonlight model?</h3>
+              <h3 className="es-faq-q">Where does the weather come from?</h3>
               <p className="es-faq-a">
-                DarkHours uses a published astronomical model instead of just checking whether the moon is above
-                the horizon: Krisciunas &amp; Schaefer (1991, PASP) for lunar brightness, combined with a more recent
-                single-scatter model (Winkler, 2022) for how that light forward-scatters through haze and smoke.
-                A thin crescent barely registers; a bright gibbous moon near your subject gets flagged, and the
-                usable imaging window gets cut off exactly when the added sky glow flattens contrast on faint
-                targets.
+                Open-Meteo for the forecast, 7Timer for seeing and transparency. Strong gusts, rain, and low
+                visibility count against an hour. Dew only a little.
               </p>
             </div>
             <div className="es-faq-item">
-              <h3 className="es-faq-q">How does the weather forecast work?</h3>
+              <h3 className="es-faq-q">How does it find dark spots nearby?</h3>
               <p className="es-faq-a">
-                Forecasts come from Open-Meteo, with seeing and transparency layered in from 7Timer's ASTRO model.
-                The scoring underneath is tuned for photographers, not general weather: wind is scored on a
-                quadratic curve that reaches zero around 38 mph (17 m/s), counting gusts as well as sustained
-                speed, since a gust is what shakes a tripod mid-exposure even when the sustained reading looks
-                calm. Dew risk is scored from the dew-point spread rather than raw humidity, and it is treated as
-                a heads-up rather than a dealbreaker: it can shade an hour's rating by up to 20% and no more,
-                because dew is something you can plan around with a heater strap or a dew shield. Watch for the
-                dew point turning red in the hourly table, which is the same 5°C spread the score reacts to. Any
-                active precipitation, or visibility under 1,000 meters, is a hard stop regardless of what the rest
-                of the numbers say.
+                It looks for the darkest spots within your search radius, then keeps the ones on public land next
+                to a parking lot, viewpoint, campsite, or rest area. Each result shows drive time and road
+                distance, and warns you about unpaved roads.
               </p>
             </div>
             <div className="es-faq-item">
-              <h3 className="es-faq-q">How does "find dark sky nearby" pick the best locations?</h3>
+              <h3 className="es-faq-q">Why only these targets?</h3>
               <p className="es-faq-a">
-                It samples Bortle class on a grid across your search radius, then ranks results by darkness first,
-                distance second. The results are cross-referenced against a public-land index (so private,
-                military, or tribal land never gets suggested) and a routable OpenStreetMap points-of-interest
-                index, so a dark spot only surfaces if it lines up with an actual parking lot, viewpoint,
-                campsite, or rest area. That means every result comes back named, reachable, with drive time, road
-                distance, and a warning if the route includes unpaved roads.
-              </p>
-            </div>
-            <div className="es-faq-item">
-              <h3 className="es-faq-q">Why these specific targets?</h3>
-              <p className="es-faq-a">
-                DarkHours is built for landscape astrophotography, a stationary wide-field lens, not a telescope
-                on a tracking mount hunting faint deep-sky detail. So the 63-target catalog is filtered by angular
-                size and surface brightness: nothing under about 9 arcminutes across, and nothing so diffuse it
-                would just read as noise in a still exposure. That's why the list leans toward large, prominent
-                objects like the Andromeda Galaxy, the Pleiades, and Milky Way regions, rather than faint targets
-                that need a telescope to resolve.
+                DarkHours is meant for wide-angle landscape shots, so it skips anything too small or faint to show
+                up with a camera lens. The 63 targets are things like Andromeda, the Pleiades, and the Milky Way.
               </p>
             </div>
           </div>
@@ -1080,13 +1054,10 @@ export default function App() {
         </div>
 
         <p className="colophon-tagline">
-          DarkHours is built by{' '}
+          DarkHours is made by{' '}
           <a href="/blog/about/" target="_blank" rel="noreferrer">Miguel Beher</a>
-          , free and{' '}
-          <a href="https://github.com/mbeher2200/DarkHours" target="_blank" rel="noreferrer">open source</a>
-          , and will never require your email address. Follow our{' '}
-          <a href="/blog/" target="_blank" rel="noreferrer">blog</a>, or browse our{' '}
-          <a href="/dark-sky/" target="_blank" rel="noreferrer">dark sky guides</a>!
+          {' '}and is{' '}
+          <a href="https://github.com/mbeher2200/DarkHours" target="_blank" rel="noreferrer">open source</a>.
         </p>
 
         <p className="colophon-legal">

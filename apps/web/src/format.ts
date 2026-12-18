@@ -320,7 +320,7 @@ export function resolveMoonSeverity(
 // forward-scattering amplifies moonlight before the sky reads as hazy.
 export const AOD_AMPLIFY_TIP_THRESH = 0.2
 export const AOD_AMPLIFY_TIP_COPY =
-  'High levels of atmospheric smoke/haze are actively catching and amplifying the moonlight across the sky.'
+  'Haze is making the moonlight worse.'
 export function showAodAmplifyTip(
   severity: string | null,
   nightAod: number | null | undefined,

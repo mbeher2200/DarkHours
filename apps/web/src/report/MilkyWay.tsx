@@ -138,7 +138,7 @@ export function MoonBadge({ type, severity, aodTip }: { type: 'penalty' | 'limit
   const base = type === 'penalty' ? 'Moon interference' : 'Moon limited'
   const text = severity ? `${base}: ${severity}` : base
   return (
-    <InfoTip tip={<>Moon wash — scattered moonlight brightening the sky along this line of sight. Severity comes from phase, moon altitude, angular separation, and aerosols, not illumination % alone.{aodTip ? <> {AOD_AMPLIFY_TIP_COPY}</> : null}</>}>
+    <InfoTip tip={<>How much moonlight brightens this part of the sky.{aodTip ? <> {AOD_AMPLIFY_TIP_COPY}</> : null}</>}>
       <span className="mw-moon-badge">{text}</span>
     </InfoTip>
   )
@@ -148,7 +148,6 @@ export function MoonBadge({ type, severity, aodTip }: { type: 'penalty' | 'limit
 export function MilkyWayAbsent({ report: r, waypoints = [] }: { report: NightReport; waypoints?: VisibleTarget[] }) {
   const coreMaxAlt = Math.max(0, 90 - Math.abs(r.lat - (-28.9)))
   const bortle     = r.light_pollution?.bortle_class ?? 0
-  const bortleDesc = r.light_pollution?.bortle_desc  ?? 'bright sky'
 
   let reason: string
   if (waypoints.length > 0) {
@@ -156,18 +155,16 @@ export function MilkyWayAbsent({ report: r, waypoints = [] }: { report: NightRep
     // but other waypoints along the arch are still visible tonight — mirrors
     // darkhours/render_report.py's "Core moon-washed"/"below horizon" split.
     reason = coreMaxAlt > 10
-      ? `Galactic core isn't in a clear window tonight, likely moon-washed (geometric ceiling ${coreMaxAlt.toFixed(0)}°) — the arch's far side is still visible`
-      : `Galactic core never rises above 10° from this latitude (max ${coreMaxAlt.toFixed(0)}° altitude) — the arch's far side is still visible`
+      ? 'Core is moon-washed tonight. The far side of the arch is visible.'
+      : 'Core stays below 10° here. The far side of the arch is visible.'
   } else if (coreMaxAlt < 10) {
-    reason = `Galactic core never rises above 10° from this latitude (max ${coreMaxAlt.toFixed(0)}° altitude)`
-  } else if (bortle >= 6) {
-    reason = `${bortleDesc} (Bortle ${bortle}) — light pollution prevents Milky Way visibility here`
+    reason = 'Core stays below 10° here.'
   } else if (bortle >= 4) {
-    reason = `Suburban skies (Bortle ${bortle}) are too bright for Milky Way visibility here`
+    reason = 'Too much light pollution for the Milky Way.'
   } else if (r.dark_intervals.length === 0) {
-    reason = `Bright moon (${r.illumination_pct.toFixed(0)}%) is up all night — no dark sky window`
+    reason = 'Bright moon up all night.'
   } else {
-    reason = 'Galactic core is below the horizon during tonight\'s dark window'
+    reason = "Core is below the horizon while it's dark."
   }
 
   const bestAlt = (t: VisibleTarget) => Math.max(...t.windows.map(w => w.peak_alt_deg ?? -Infinity))

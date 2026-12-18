@@ -192,14 +192,7 @@ export default function OutlookTelemetryRibbon({
                 </div>
                 {!selected.weather_informed && (
                   <p className="sat-notice">
-                    Astronomy-only estimate —{' '}
-                    {selected.wx_error
-                      ? 'weather providers are temporarily unavailable'
-                      : selected.wx_pending
-                      ? 'forecast not yet available for this date'
-                      : selected.wx_no_data
-                      ? 'weather provider returned no data for this date'
-                      : 'beyond the 16-day forecast horizon'}
+                    Moon and darkness only. No weather for this date.
                   </p>
                 )}
                 {sc && (

@@ -16,18 +16,17 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
 
   // Unavailability notices
   if (report.sat_network_error) {
-    return <p className="sat-notice">Satellite data unavailable: could not reach Celestrak and no cached TLE exists.</p>
+    return <p className="sat-notice">Satellite data unavailable right now.</p>
   }
   if (report.sat_stale) {
-    return <p className="sat-notice">Satellite pass predictions require a current TLE; historical dates are not supported.</p>
+    return <p className="sat-notice">No satellite passes for past dates.</p>
   }
   if (report.sat_future_stale) {
-    return <p className="sat-notice">Satellite pass predictions longer than 7 days are highly inaccurate and TLE data cannot accurately predict this date.</p>
+    return <p className="sat-notice">Satellite passes only go 7 days out.</p>
   }
 
   const notes: string[] = []
-  if (report.sat_tle_stale)   notes.push('Note: Using cached TLE data (Celestrak unreachable). Pass times may be slightly off.')
-  if (report.sat_future_warn) notes.push('Note: Pass times are approximate. TLE accuracy degrades beyond 3 days.')
+  if (report.sat_tle_stale)   notes.push('Pass times may be slightly off.')
 
   const visible  = report.sat_passes.filter(p => p.in_sunlight && p.sky_dark)
   const twilight = report.sat_passes.filter(p => p.in_sunlight && !p.sky_dark)
@@ -192,8 +191,8 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
 
       {(display.some(p => p.ends_in_shadow) || twilight.length > 0 || shadow.length > 0) && (
         <div className="sat-footnotes">
-          {display.some(p => p.ends_in_shadow) && <div>* Set alt &gt; 10°: satellite entered Earth's shadow before geometric set</div>}
-          {twilight.length > 0 && <div>† Pass during civil twilight: sky too bright to observe</div>}
+          {display.some(p => p.ends_in_shadow) && <div>* Enters Earth's shadow before setting</div>}
+          {twilight.length > 0 && <div>† During twilight, likely too bright to see</div>}
           {shadow.length > 0 && <div>+{shadow.length} pass{shadow.length > 1 ? 'es' : ''} in Earth's shadow (not visible)</div>}
         </div>
       )}
