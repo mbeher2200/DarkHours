@@ -1,11 +1,6 @@
 /* ── planning tools section ──────────────────────────────────────────────── */
 .planning-tools-section {
-  border: 1px solid var(--card-border);
-  background: rgba(0, 0, 0, 0.03);
-  padding: 0 14px 14px;
-}
-.planning-tools-section > summary {
-  margin: 0 -14px;
+  padding: 0;
 }
 .planning-tools-body {
   padding-top: 10px;
@@ -93,22 +88,18 @@
 .nearby-search-btn {
   width: 100%;
   padding: 8px 14px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .nearby-radius-change {
   align-self: flex-start;
-  min-height: 32px;
+  min-height: 30px;
   padding: 4px 10px;
-  border: 1px solid var(--card-border);
-  border-radius: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   background: transparent;
   cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
+  font: 500 12px var(--sans);
+  color: var(--text);
   white-space: nowrap;
 }
 .nearby-radius-change:hover,
@@ -129,29 +120,18 @@
   gap: 6px;
 }
 .nearby-trigger {
-  background: var(--field-bg);
-  border-top: 1px solid rgba(255, 255, 255, 0.80);
-  border-left: 1px solid rgba(255, 255, 255, 0.80);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
-  border-right: 1px solid rgba(0, 0, 0, 0.22);
-  border-radius: 2px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   color: var(--text);
   cursor: pointer;
-  font-size: 13px;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 6px 16px;
-  transition: color 0.15s;
+  font: 500 13px var(--sans);
+  padding: 6px 14px;
+  transition: color 0.15s, border-color 0.15s;
 }
 .nearby-trigger:hover {
-  color: var(--accent);
-}
-.nearby-trigger:active {
-  border-top: 1px solid rgba(0, 0, 0, 0.22);
-  border-left: 1px solid rgba(0, 0, 0, 0.22);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.80);
-  border-right: 1px solid rgba(255, 255, 255, 0.80);
+  color: var(--text-h);
+  border-color: rgba(var(--hairline-rgb), 0.42);
 }
 .nearby-highlights {
   display: flex;
@@ -175,14 +155,14 @@
   font-size: 12px;
   color: var(--text-dim);
 }
-.nearby-bortle.nearby-bortle-excellent { color: var(--excellent); }
-.nearby-bortle.nearby-bortle-good      { color: var(--good); }
-.nearby-bortle.nearby-bortle-fair      { color: var(--fair); }
-.nearby-bortle.nearby-bortle-poor      { color: var(--poor); }
-.wx-table td.nearby-bortle-excellent { color: var(--excellent); }
-.wx-table td.nearby-bortle-good      { color: var(--good); }
-.wx-table td.nearby-bortle-fair      { color: var(--fair); }
-.wx-table td.nearby-bortle-poor      { color: var(--poor); }
+.nearby-bortle.nearby-bortle-excellent { color: var(--excellent-ink); }
+.nearby-bortle.nearby-bortle-good      { color: var(--good-ink); }
+.nearby-bortle.nearby-bortle-fair      { color: var(--fair-ink); }
+.nearby-bortle.nearby-bortle-poor      { color: var(--poor-ink); }
+.wx-table td.nearby-bortle-excellent { color: var(--excellent-ink); }
+.wx-table td.nearby-bortle-good      { color: var(--good-ink); }
+.wx-table td.nearby-bortle-fair      { color: var(--fair-ink); }
+.wx-table td.nearby-bortle-poor      { color: var(--poor-ink); }
 /* Whole-row navigation: clicking anywhere in a result row jumps to that location
    (see App.tsx's selectNearbyLocation). The shared .wx-table hover rule already
    applies here (nearby-table carries the wx-table class); strengthen it slightly
@@ -231,13 +211,30 @@
   position: relative;
   display: inline-block;
 }
+/* Shares .submit's sizing and disabled state, but reads as a picker
+   (outlined field), not a filled action. */
 .crp-trigger {
-  /* Colors/border/hover/active/disabled/red-mode come from .submit (shared
-     with "Score the night"/"View Details"/"Search Nearby") — this class only
-     adds the icon + label + chevron flex layout .submit doesn't need. */
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.crp-trigger.submit,
+html.red-mode .crp-trigger.submit {
+  background: var(--input-bg);
+  color: var(--text-h);
+  border: 1px solid var(--line-strong);
+}
+.crp-trigger.submit:hover:not(:disabled),
+html.red-mode .crp-trigger.submit:hover:not(:disabled) {
+  background: var(--input-bg);
+  border-color: rgba(var(--hairline-rgb), 0.42);
+}
+.crp-trigger.submit:active:not(:disabled),
+html.red-mode .crp-trigger.submit:active:not(:disabled) {
+  background: var(--field-bg);
 }
 .crp-popover {
   position: absolute;
@@ -250,12 +247,9 @@
   width: max-content;
   max-width: min(560px, 92vw);
   background: var(--pop-bg);
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
-  border-left: 1px solid rgba(255, 255, 255, 0.85);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
-  border-right: 1px solid rgba(0, 0, 0, 0.22);
-  border-radius: 3px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--pop-shadow);
   padding: 14px;
   animation: dropdown-in 0.13s ease both;
 }
@@ -267,7 +261,7 @@
 }
 .crp-col-presets {
   min-width: 160px;
-  border-left: 1px solid var(--card-border);
+  border-left: 1px solid var(--line);
   padding-left: 18px;
 }
 .crp-col-title {
@@ -343,11 +337,17 @@
 
 /* ── outlook telemetry ribbon ─────────────────────────────────────────────── */
 .telemetry-ribbon {
-  border: 2px solid var(--card-border);
-  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
 }
-.telemetry-collapse > summary {
+details.telemetry-collapse > summary {
   margin: 0;
+  padding: 10px 12px;
+  border-top: 0;
+}
+details.telemetry-collapse[open] > summary {
+  border-bottom: 1px solid var(--line);
 }
 .telemetry-columns {
   display: flex;
@@ -356,15 +356,15 @@
 .telemetry-columns .heatmap-body {
   flex: 1 1 0;
   border-bottom: none;
-  border-right: 1px solid var(--card-border);
+  border-right: 1px solid var(--line);
 }
 .telemetry-columns .telemetry-readout {
   flex: 1 1 0;
   min-width: 0;
 }
 .heatmap-body {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--card-border);
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
 }
 /* Cap the calendar's footprint: full-card-width cells read as the page's main
    event; ~74px cells carry the same day number + score at a glanceable size. */
@@ -391,8 +391,8 @@
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 1px;
-  background: var(--text-h);
-  border: 1px solid var(--text-h);
+  background: var(--line-strong);
+  border: 1px solid var(--line-strong);
 }
 .heatmap-cell {
   position: relative;
@@ -448,7 +448,7 @@
   bottom: 3px;
   left: 4px;
   display: flex;
-  color: var(--good);
+  color: var(--good-ink);
 }
 html.red-mode .heatmap-cell.hm-good .hm-score {
   color: var(--good);
@@ -463,12 +463,14 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-/* Deepened Contrast Colors for Heatmap Scores */
-.heatmap-cell.hm-poor      .hm-score { color: #B91C1C; }
-.heatmap-cell.hm-fair      .hm-score { color: #92400E; }
-.heatmap-cell.hm-good      .hm-score { color: #115E59; }
-.heatmap-cell.hm-excellent .hm-score { color: #065F46; }
+.heatmap-cell.hm-poor      .hm-score { color: var(--poor-ink); }
+.heatmap-cell.hm-fair      .hm-score { color: var(--fair-ink); }
+.heatmap-cell.hm-good      .hm-score { color: var(--good-ink); }
+.heatmap-cell.hm-excellent .hm-score { color: var(--excellent-ink); }
 
+html.red-mode .heatmap-cell.hm-poor .hm-score {
+  color: var(--poor);
+}
 html.red-mode .heatmap-cell.hm-fair .hm-score {
   color: var(--fair);
 }
@@ -504,6 +506,8 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
 .telemetry-view-details {
   align-self: stretch;
   margin-top: 4px;
+  padding: 8px 14px;
+  font-size: 13px;
 }
 .telemetry-selected-head {
   display: flex;
@@ -534,10 +538,10 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.telemetry-score-excellent { color: var(--excellent); font-weight: 600; }
-.telemetry-score-good      { color: var(--good);      font-weight: 600; }
-.telemetry-score-fair      { color: var(--fair);       font-weight: 600; }
-.telemetry-score-poor      { color: var(--poor);       font-weight: 600; }
+.telemetry-score-excellent { color: var(--excellent-ink); font-weight: 600; }
+.telemetry-score-good      { color: var(--good-ink);      font-weight: 600; }
+.telemetry-score-fair      { color: var(--fair-ink);       font-weight: 600; }
+.telemetry-score-poor      { color: var(--poor-ink);       font-weight: 600; }
 .telemetry-mini-bars {
   display: flex;
   flex-direction: column;
@@ -565,7 +569,6 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   margin-left: 5px;
   font-size: 11px;
   color: var(--text-dim);
-  opacity: 0.75;
 }
 .poi-badge {
   display: inline-block;
@@ -585,7 +588,7 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--fair);
+  color: var(--fair-ink);
 }
 .poi-type-link {
   display: inline-block;
@@ -597,7 +600,7 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   vertical-align: middle;
   margin-left: 6px;
   font-size: 11px;
-  color: var(--good);
+  color: var(--good-ink);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -612,7 +615,7 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   line-height: 16px;
-  color: var(--fair);
+  color: var(--fair-ink);
   background: color-mix(in oklab, var(--fair) 14%, transparent);
   vertical-align: middle;
   white-space: nowrap;
@@ -623,6 +626,6 @@ html.red-mode .heatmap-cell.hm-excellent .hm-score {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--poor);
+  color: var(--poor-ink);
   white-space: nowrap;
 }

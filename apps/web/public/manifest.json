@@ -8,8 +8,8 @@
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",
-	"background_color": "#E8EAEE",
-	"theme_color": "#E8EAEE",
+	"background_color": "#FAFAF8",
+	"theme_color": "#FAFAF8",
 	"categories": ["weather", "travel", "photo"],
 	"icons": [
 		{ "src": "/favicon-16.png", "sizes": "16x16", "type": "image/png", "purpose": "any" },

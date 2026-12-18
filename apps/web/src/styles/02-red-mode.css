@@ -6,40 +6,44 @@
   height: 0;
   pointer-events: none;
 }
+/* Light-mode hint: the toggle is the one control drawn in red, so it reads as
+   "red light" before it's pressed. */
 .night-vision-toggle {
-  position: absolute;
-  top: 0;
-  right: 0;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: 2px;
-  background: var(--card);
-  border: 1px solid rgba(160, 0, 0, 0.30);
-  color: #880000;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  background: transparent;
+  border: 1px solid rgba(var(--nv-rgb), 0.30);
+  color: var(--nv-ink);
   font: 500 12px var(--sans);
   letter-spacing: 0.01em;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
 .night-vision-toggle:hover {
-  color: #aa0000;
-  border-color: rgba(160, 0, 0, 0.55);
+  color: var(--nv-ink-hover);
+  border-color: rgba(var(--nv-rgb), 0.55);
+}
+.night-vision-toggle:focus-visible {
+  outline: 2px solid var(--nv-ink-hover);
+  outline-offset: 2px;
 }
 .night-vision-toggle.active {
   color: #cc0000;
   border-color: rgba(170, 0, 0, 0.55);
 }
 
-/* Toggle track */
+/* Toggle track: squared to match the rest of the controls. */
 .nv-switch {
   display: inline-block;
-  width: 30px;
-  height: 17px;
-  border-radius: 9px;
-  background: rgba(140, 0, 0, 0.12);
-  border: 1px solid rgba(160, 0, 0, 0.30);
+  width: 26px;
+  height: 14px;
+  border-radius: 1px;
+  background: transparent;
+  border: 1px solid rgba(var(--nv-rgb), 0.45);
   position: relative;
   flex-shrink: 0;
   transition: background 0.2s, border-color 0.2s;
@@ -48,20 +52,22 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: #880000;
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  background: var(--nv-ink);
   transition: transform 0.2s, background 0.2s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 .night-vision-toggle.active .nv-switch {
-  background: rgba(160, 0, 0, 0.22);
-  border-color: rgba(160, 0, 0, 0.55);
+  background: rgba(160, 0, 0, 0.14);
+  border-color: rgba(160, 0, 0, 0.6);
 }
 .night-vision-toggle.active .nv-thumb {
-  transform: translateX(13px);
+  transform: translateX(12px);
   background: #cc0000;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-switch, .nv-thumb { transition: none; }
 }
 
 /* When active, the root carries .red-mode (set on <html>). We re-theme via the
@@ -90,9 +96,25 @@ html.red-mode {
   --good: #c40000;
   --fair: #b40000;
   --poor: #9a0000;
+  --excellent-ink: var(--excellent);
+  --good-ink: var(--good);
+  --fair-ink: var(--fair);
+  --poor-ink: var(--poor);
   --field-bg: #120000;
+  --input-bg: #0c0000;
   --pop-bg: #190000;
   --on-accent: #000000;   /* black ink on the (small) accent-filled controls */
+  color-scheme: dark;
+  --accent-hover: #e00000;
+  --accent-active: #b40000;
+  --button-bg: #5a0000;     /* dim pure-red fill, legible red ink */
+  --button-bg-hover: #6e0000;
+  --button-bg-active: #4a0000;
+  --button-ink: #e00000;
+  --nv-ink: #850000;
+  --nv-ink-hover: #aa0000;
+  --nv-rgb: 255, 0, 0;
+  --pop-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.9);
   /* Re-tint every low-alpha wash/separator red in one place (table separators,
      row hovers, date-picker selection, etc.) — no more per-element blue leaks. */
   --tint-rgb: 255, 0, 0;
@@ -126,7 +148,7 @@ html.red-mode img {
    and can't be themed by variables — set it explicitly to dim-red on red. */
 html.red-mode ::selection {
   background: #5a0000;
-  color: #ff5a5a;
+  color: #ff0000;
 }
 /* Red-mode bar fills: visual hierarchy via fill saturation, not color variety.
    Poor = hollow outlined bar; excellent = solid saturated red. */
@@ -173,102 +195,20 @@ html.red-mode a:link,
 html.red-mode a:visited {
   color: var(--accent);
 }
-/* Submit: dim pure-red fill, legible red ink. Flat to match normal mode. */
-html.red-mode .submit {
-  background: #5a0000;
-  color: #e00000;
-  box-shadow: none;
-}
-html.red-mode .submit:hover:not(:disabled) {
-  background: #6e0000;
-  box-shadow: none;
-}
 html.red-mode .tip-bubble {
-  background: var(--pop-bg);
   color: var(--text-h);
-  border-color: rgba(255, 0, 0, 0.22);
 }
 html.red-mode .card.error {
   color: #e00000;
   background: rgba(255, 0, 0, 0.07);
 }
-html.red-mode .dp-popover {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.60);
-}
-html.red-mode .crp-popover {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.60);
-}
-html.red-mode .dp-header {
-  background: rgba(255, 0, 0, 0.06);
-  border-bottom-color: rgba(255, 0, 0, 0.18);
-  box-shadow: none;
-}
-html.red-mode .dp-nav-btn {
-  background: var(--field-bg);
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .dp-nav-btn:active {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .dp-dow {
-  background: rgba(255, 0, 0, 0.05);
-  border-top-color: transparent;
-  border-bottom-color: rgba(255, 0, 0, 0.15);
-}
-html.red-mode .dp-today-btn {
-  background: var(--field-bg);
-  border: 1px solid rgba(255, 0, 0, 0.20);
-  color: var(--text-dim);
-}
-html.red-mode .dp-today-btn:hover {
-  color: var(--text-h);
-}
-html.red-mode .dp-today-btn:active {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .dp-footer {
-  background: rgba(255, 0, 0, 0.03);
-  border-top-color: rgba(255, 0, 0, 0.18);
-  box-shadow: none;
-}
-html.red-mode .es-divider {
-  border-top-color: rgba(255, 0, 0, 0.25);
-  border-bottom-color: transparent;
-}
-html.red-mode .locate-btn,
-html.red-mode .day-nav {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .day-nav:active:not(:disabled) {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode details summary {
-  background: rgba(255, 0, 0, 0.06);
-  border-top-color: transparent;
-  border-bottom-color: rgba(255, 0, 0, 0.18);
-}
 html.red-mode .bar-track {
-  background: rgba(255, 0, 0, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 0, 0, 0.14);
+  background: rgba(255, 0, 0, 0.10);
 }
-html.red-mode .nearby-trigger {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .nearby-trigger:active {
-  border: 1px solid rgba(255, 0, 0, 0.20);
-}
-html.red-mode .mode-toggle,
-html.red-mode .units-toggle {
-  border: 1px solid rgba(255, 0, 0, 0.18);
-  box-shadow: none;
-}
-html.red-mode .mode-toggle button.active,
+/* Selected unit: a dim wash, not a solid --text-h fill. */
 html.red-mode .units-toggle button.active {
-  background: rgba(255, 0, 0, 0.12);
-  border: 1px solid rgba(255, 0, 0, 0.20);
-  box-shadow: none;
+  background: rgba(255, 0, 0, 0.16);
+  color: var(--text-h);
 }
 html.red-mode .masthead-logo-cell:nth-child(1) { background: transparent !important; box-shadow: inset 0 0 0 1.5px #FF0000; }
 html.red-mode .masthead-logo-cell:nth-child(2) { background: rgba(255,0,0,0.4) !important; }
@@ -287,8 +227,7 @@ html.red-mode .night-vision-toggle.active {
   border-color: rgba(255, 0, 0, 0.5);
 }
 html.red-mode .nv-switch {
-  background: rgba(255, 0, 0, 0.08);
-  border-color: rgba(255, 0, 0, 0.22);
+  border-color: rgba(255, 0, 0, 0.3);
 }
 html.red-mode .nv-thumb {
   background: #850000;
@@ -300,49 +239,16 @@ html.red-mode .night-vision-toggle.active .nv-switch {
 html.red-mode .night-vision-toggle.active .nv-thumb {
   background: #ff0000;
 }
-html.red-mode .wx-table th,
-html.red-mode .tg-table th,
-html.red-mode .nearby-table th {
-  background: rgba(255, 0, 0, 0.05);
-  border-top-color: transparent;
-  border-bottom-color: rgba(255, 0, 0, 0.18);
-}
-html.red-mode .place-input-row input:focus,
-html.red-mode .field input:focus {
-  outline-color: var(--accent);
-}
-html.red-mode .colophon {
-  border-top-color: rgba(255, 0, 0, 0.18);
-  box-shadow: none;
-}
-/* Flatten card bevel in night vision — white highlight edge emits non-red light */
-html.red-mode .card {
-  border: 1px solid var(--card-border);
-}
-/* Input fields: restore dark red field bg in night vision (overrides the white hardcode above) */
-html.red-mode .place-input-row input,
-html.red-mode .field input,
-html.red-mode .dp-trigger {
-  background: var(--field-bg);
-  border-color: rgba(255, 0, 0, 0.25);
-  box-shadow: none;
-}
-html.red-mode .planning-tools-section {
-  background: rgba(255, 0, 0, 0.03);
-  border-color: rgba(255, 0, 0, 0.18);
-}
 .masthead h1 {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 1.75rem;
+  margin: 0 auto 0 0;
+  font-size: 1.25rem;
   font-family: var(--sans);
   font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--accent);
-  text-transform: none;
-  text-wrap: balance;
-  margin-bottom: 0;
+  letter-spacing: -0.015em;
+  color: var(--text-h);
   line-height: 1.1;
 }
 .masthead-logo {
@@ -355,26 +261,10 @@ html.red-mode .planning-tools-section {
 }
 .masthead-logo-cell {
   height: 4px;
-  border-radius: 1px;
-}
-.masthead p {
-  display: none;
+  border-radius: 0;
 }
 
 /* Report nav day control and nearby radius toggle */
-html.red-mode .report-nav-day {
-  border-left-color: rgba(255, 0, 0, 0.18);
-}
-html.red-mode .report-nav-day-btn {
-  color: var(--text-dim);
-}
-html.red-mode .report-nav-day-btn:hover:not(:disabled) {
-  color: var(--accent);
-}
-html.red-mode .nearby-radius-change {
-  border-color: rgba(255, 0, 0, 0.25);
-  color: var(--text-dim);
-}
 html.red-mode .nearby-radius-change:hover,
 html.red-mode .nearby-radius-change[aria-expanded="true"] {
   color: var(--accent);

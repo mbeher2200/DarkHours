@@ -1,26 +1,53 @@
 :root {
+  color-scheme: light;
+
   /* ── Canvas & Surfaces ──────────────────────────────────────── */
-  --bg: #E8EAEE;           /* Light neutral gray page */
-  --card: #F4F5F7;         /* Elevated card surface */
-  --card-border: rgba(0, 0, 0, 0.09);
-  --field-bg: #DCDFE5;     /* Recessed control surface (inputs, pills, tables) */
+  --bg: #FAFAF8;           /* Page: same as --card; surfaces are separated by rules, not tone */
+  --card: #FAFAF8;         /* Sheet surface */
+  --card-border: rgba(var(--hairline-rgb), 0.14);
+  --field-bg: #EBEBE6;     /* Recessed control surface (pills, segmented controls, tables) */
+  --input-bg: #FFFFFF;     /* Text inputs + date trigger */
   --pop-bg: #FFFFFF;       /* Popovers: dropdown + calendar */
   --on-accent: #ffffff;    /* Text/icon ink on the accent fill */
-  --tint-rgb: 74, 94, 168;
-  --hairline-rgb: 0, 0, 0;
-  --surface-2: rgba(0, 0, 0, 0.07);
+  --tint-rgb: 35, 72, 138;
+  --hairline-rgb: 24, 26, 32;
+  --surface-2: rgba(var(--hairline-rgb), 0.06);
+
+  /* ── Rules & geometry ───────────────────────────────────────── */
+  --line: rgba(var(--hairline-rgb), 0.12);         /* Hairline: row + section rules */
+  --line-strong: rgba(var(--hairline-rgb), 0.26);  /* Control outlines */
+  --radius: 2px;
+  --pop-shadow: 0 12px 32px -12px rgba(var(--hairline-rgb), 0.35);
 
   /* ── Typography ─────────────────────────────────────────────── */
-  --text-h: #111316;       /* Near-black heading ink */
-  --text: #3B4455;         /* Dark gray body text */
-  --text-dim: #565E6A;     /* Dim labels, captions, metadata — 4.5:1+ on --card and --field-bg */
-  --accent: #4A5EA8;       /* Sun blue */
+  --text-h: #15171C;       /* Ink: headings + key values */
+  --text: #2C2F36;         /* Body text — 12.9:1 on --card */
+  --text-dim: #4A4D55;     /* Labels, captions, metadata — 7.9:1 on --card, 7:1+ on --bg and --field-bg */
+  --accent: #23488A;       /* Star-atlas blue */
+  --accent-hover: #1C3C75;
+  --accent-active: #163061;
+
+  /* ── Controls ───────────────────────────────────────────────── */
+  --button-bg: var(--accent);          /* Filled buttons (.submit) */
+  --button-bg-hover: var(--accent-hover);
+  --button-bg-active: var(--accent-active);
+  --button-ink: var(--on-accent);
+  --nv-ink: #8a0000;                   /* Night-vision toggle: drawn in red in every theme */
+  --nv-ink-hover: #aa0000;
+  --nv-rgb: 160, 0, 0;
 
   /* ── Semantic Data ──────────────────────────────────────────── */
   --excellent: #3A8772;    /* Success teal */
   --good: #5B7BB2;         /* Sun blue */
   --fair: #D99B41;         /* Warning amber */
   --poor: #C85656;         /* Danger red */
+
+  /* Band colors as text: darker inks of the fills above, 5.9:1+ on --card.
+     The fills stay as-is for bars, the logo and the canvas gradients. */
+  --excellent-ink: #276650;
+  --good-ink: #375A96;
+  --fair-ink: #85570F;
+  --poor-ink: #A63A3A;
 
   /* ── Typography Scale ───────────────────────────────────────── */
   --sans: 'IBM Plex Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -30,6 +57,9 @@
   --ev-sun:   oklch(0.62 0.17 63);   /* warm amber */
   --ev-moon:  oklch(0.48 0.10 248);  /* cool blue */
   --ev-astro: oklch(0.42 0.16 272);  /* deep indigo */
+  /* Night-timeline astro-dark banding: share of the indigo tint mixed into --card. */
+  --astro-mix: 13%;
+  --astro-lit-mix: 6%;
 
   /* Outlook heatmap cell shading: a neutral black-alpha wash (same technique
      as details summary's rgba(0,0,0,0.05) header bars) rather than a tinted
@@ -51,7 +81,6 @@ body {
   letter-spacing: 0.01em;
   font: 1rem/1.6 var(--sans);
   color: var(--text);
-  color-scheme: light;
   font-kerning: normal;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;

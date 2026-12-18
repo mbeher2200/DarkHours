@@ -128,9 +128,8 @@
     padding: 4px 2px;
     font-size: 10px;
     vertical-align: bottom;
-    background: rgba(0, 0, 0, 0.04);
-    border-top: 1px solid rgba(255, 255, 255, 0.65);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+    background: none;
+    border-bottom: 1px solid var(--line-strong);
   }
   .nearby-table td {
     white-space: normal;
@@ -203,11 +202,16 @@
     border-right: none;
     border-bottom: 1px solid var(--card-border);
   }
-  .planning-tools-section {
-    padding: 0 8px 8px;
-  }
-  .planning-tools-section > summary {
+  details summary {
     margin: 0 -8px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  /* Match the 8px mobile card padding so the sticky bar stays inside the card. */
+  .report-nav {
+    margin-left: -8px;
+    margin-right: -8px;
+    padding: 0 4px;
   }
   .crp-wrap {
     width: 100%;

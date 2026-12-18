@@ -19,13 +19,11 @@
   text-align: left;
   font: inherit;
   color: var(--text-h);
-  background: var(--field-bg);
-  border-top: 1px solid rgba(0, 0, 0, 0.15);
-  border-left: 1px solid rgba(0, 0, 0, 0.15);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.75);
-  border-right: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 3px;
+  background: var(--input-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   cursor: pointer;
+  transition: border-color 0.15s;
 }
 .qc-place-icon {
   flex-shrink: 0;
@@ -45,21 +43,18 @@
   gap: 6px;
   min-height: 40px;
   padding: 0 12px;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-dim);
+  font: 500 13px var(--sans);
+  color: var(--text);
   background: transparent;
-  border: 1px solid rgba(var(--hairline-rgb), 0.55);
-  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   cursor: pointer;
-  transition: color 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
 .qc-place:hover,
 .qc-edit:hover {
   color: var(--text-h);
+  border-color: rgba(var(--hairline-rgb), 0.42);
 }
 .qc-place:focus-visible,
 .qc-edit:focus-visible,
@@ -77,11 +72,7 @@
 .qc-collapse {
   align-self: center;
   padding: 6px 10px;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 500 12px var(--sans);
   color: var(--text-dim);
   background: none;
   border: 0;
@@ -100,19 +91,17 @@
   min-height: 40px;
   padding: 0 12px;
   max-width: 100%;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 500 13px var(--sans);
   color: var(--text);
   background: var(--card);
-  border: 1px solid rgba(var(--hairline-rgb), 0.55);
-  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
 }
 .origin-back:hover:not(:disabled) {
   color: var(--text-h);
+  border-color: rgba(var(--hairline-rgb), 0.42);
 }
 .origin-back:disabled {
   opacity: 0.5;
@@ -154,7 +143,7 @@
 }
 .skel {
   display: block;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: linear-gradient(
     90deg,
     var(--field-bg) 0%,
@@ -223,20 +212,14 @@
   min-width: 46px;
   min-height: 44px;
   padding: 0 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.80);
-  border-left: 1px solid rgba(255, 255, 255, 0.80);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
-  border-right: 1px solid rgba(0, 0, 0, 0.22);
-  border-radius: 2px;
-  background: var(--field-bg);
-  color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  color: var(--text);
+  font: 500 12px var(--sans);
+  line-height: 1.2;
   cursor: pointer;
-  transition: color 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
 .locate-btn--icon {
   padding: 0;
@@ -250,6 +233,7 @@
 }
 .locate-btn:hover:not(:disabled) {
   color: var(--text-h);
+  border-color: rgba(var(--hairline-rgb), 0.42);
 }
 .locate-btn:focus-visible {
   outline: 2px solid var(--accent);

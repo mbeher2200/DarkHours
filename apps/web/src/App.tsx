@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useLayoutEffect, lazy, Suspense, type FormEvent } from 'react'
 import './App.css'
-import { LocateFixed, ChevronLeft, ChevronRight, Clock, MapPin, Pencil, ArrowLeft, X } from 'lucide-react'
+import { LocateFixed, ChevronLeft, ChevronRight, Clock, MapPin, Pencil, ArrowLeft, X, Moon, Sun } from 'lucide-react'
 import { ApiRequestError, fetchNight, fetchSuggestions, type NightQuery } from './api'
 import { tonightIso, toIsoDate, defaultImperial, availabilityFor } from './format'
 import DatePicker from './DatePicker'
 import type { NightReport } from './types'
 import { readLocalStorage } from './env'
+import { useTheme } from './theme'
 import { FEATURES } from './content/features'
 
 // ReportCard (and everything it pulls in — report/*, CalendarRangePicker,
@@ -111,6 +112,7 @@ export default function App() {
   const [imperial, setImperial] = useState<boolean>(defaultImperial)
   const [locating, setLocating] = useState(false)
   const [redMode, setRedMode] = useState<boolean>(() => readLocalStorage('redMode') === '1')
+  const { pref: themePref, dark, toggle: toggleTheme } = useTheme()
   const [searchHistory, setSearchHistory] = useState<HistoryEntry[]>(loadHistory)
   const [placeDropdown, setPlaceDropdown] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -134,18 +136,29 @@ export default function App() {
         : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#1e1e1e" rx="4"/><rect x="4" y="5" width="14" height="4" fill="#C85656" rx="1"/><rect x="4" y="11" width="20" height="4" fill="#D99B41" rx="1"/><rect x="4" y="17" width="10" height="4" fill="#3A8772" rx="1"/><rect x="4" y="23" width="24" height="4" fill="#5BC0DE" rx="1"/></svg>`
       link.href = `data:image/svg+xml;base64,${btoa(svg)}`
     }
-    // Installed as a PWA, <meta name="theme-color"> paints the OS status/title
-    // bar around the app. The manifest's theme_color is static, so red mode
-    // would leave a lit strip of #E8EAEE above a blacked-out app — exactly the
-    // dark-adaptation leak red mode exists to prevent. Read --bg back off the
-    // root (the class toggle above has already switched it) so this tracks the
-    // token instead of duplicating the hex.
-    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (themeColor) {
-      themeColor.content = getComputedStyle(document.documentElement)
-        .getPropertyValue('--bg').trim() || themeColor.content
-    }
   }, [redMode])
+
+  // Light/dark override (see theme.ts). With no override the CSS follows the
+  // device on its own, so neither class is set.
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle('dark-mode', themePref === 'dark')
+    root.classList.toggle('light-mode', themePref === 'light')
+  }, [themePref])
+
+  // Installed as a PWA, <meta name="theme-color"> paints the OS status/title
+  // bar around the app. The manifest's theme_color is static, so red mode
+  // would leave a lit strip of #FAFAF8 above a blacked-out app — exactly the
+  // dark-adaptation leak red mode exists to prevent — and a dark theme would
+  // sit under a light bar. Read --bg back off the root (the class toggles above
+  // have already switched it) so this tracks the token instead of duplicating
+  // the hex. index.html ships one tag per color scheme; both get the live value.
+  useEffect(() => {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    if (!bg) return
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+      .forEach(m => { m.content = bg })
+  }, [redMode, dark])
 
   // Debounced autocomplete: fetch suggestions as the user types a place name.
   // A 300ms debounce + 3-char minimum keeps the per-keystroke request count (and
@@ -581,21 +594,6 @@ export default function App() {
       </svg>
 
       <header className="masthead">
-        <nav className="masthead-nav" aria-label="DarkHours sites">
-          <a href="/blog/">Blog</a>
-          <a href="/dark-sky/">Dark Sky Guides</a>
-        </nav>
-        <button
-          type="button"
-          className={`night-vision-toggle${redMode ? ' active' : ''}`}
-          onClick={() => setRedMode(v => !v)}
-          aria-pressed={redMode}
-          title="Red light to protect your night vision"
-        >
-          <span className="nv-switch" aria-hidden="true"><span className="nv-thumb" /></span>
-          <span>Night vision</span>
-        </button>
-
         <h1>
           <span className="masthead-logo" aria-hidden="true">
             <span className="masthead-logo-cell" style={{background:'#C85656', width:'14px'}} />
@@ -605,6 +603,34 @@ export default function App() {
           </span>
           DarkHours
         </h1>
+        <nav className="masthead-nav" aria-label="DarkHours sites">
+          <a href="/blog/">Blog</a>
+          <a href="/dark-sky/">Dark Sky Guides</a>
+        </nav>
+        <div className="masthead-actions">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-pressed={dark}
+            aria-label="Dark theme"
+            title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {dark
+              ? <Sun size={15} strokeWidth={1.8} aria-hidden="true" />
+              : <Moon size={15} strokeWidth={1.8} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className={`night-vision-toggle${redMode ? ' active' : ''}`}
+            onClick={() => setRedMode(v => !v)}
+            aria-pressed={redMode}
+            title="Red light to protect your night vision"
+          >
+            <span className="nv-switch" aria-hidden="true"><span className="nv-thumb" /></span>
+            <span>Night vision</span>
+          </button>
+        </div>
       </header>
 
       <main>

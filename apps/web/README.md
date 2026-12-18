@@ -48,8 +48,9 @@ No router and no state library — one state-driven view.
 | `src/report/Aurora.tsx` | Aurora card + banner: Kp, tier, look direction, peak window |
 | `src/OutlookTelemetryRibbon.tsx` | 30-day outlook contribution-calendar heatmap with per-night drill-in |
 | `src/format.ts`, `src/report/icons.tsx`, `src/shared.tsx` | Formatting/units, weather + moon iconography, shared widgets |
+| `src/theme.ts` | Light/dark override: `useTheme()` (follow the device unless the masthead toggle stored `theme` = `light`/`dark` in `localStorage`) |
 | `src/rum.ts` | CloudWatch RUM telemetry (performance/errors/http; no cookies) |
-| `src/styles/01…13-*.css` | Layered hand-written CSS (tokens → red mode → per-section → responsive) |
+| `src/styles/01…13-*.css` | Layered hand-written CSS (tokens → dark theme (`02a`) → red mode → per-section → responsive) |
 
 ### Static assets & generators
 
@@ -93,8 +94,38 @@ Toggled via a `.red-mode` class on `<html>` (persisted in `localStorage`). Two
 mechanisms: (1) `src/styles/02-red-mode.css` remaps every CSS color variable to
 pure red channels so no blue/green light spoils dark adaptation; (2) an inline SVG
 `feColorMatrix` luminance→red filter handles raster images the variables can't
-reach. The favicon swaps to a red variant. **Every new UI element needs explicit
-red-mode CSS** — check both themes before shipping.
+reach. The favicon swaps to a red variant. **Every new UI element needs a red-mode
+check**: build it from the `index.css` tokens (`--line`, `--line-strong`,
+`--input-bg`, `--pop-shadow`, `--accent-hover`, `--accent-active` and the color
+tokens are all remapped), add explicit red-mode CSS for any literal color, and
+check both themes before shipping.
+
+### Dark theme
+
+| Case | Mechanism |
+|---|---|
+| Follow the device (default) | `@media (prefers-color-scheme: dark)` on `html:not(.light-mode)` in `src/styles/02a-dark-mode.css`; no JS, so the prerendered page paints dark |
+| Override | masthead toggle → `localStorage.theme` = `light` / `dark` → `.light-mode` / `.dark-mode` on `<html>` |
+| Back to device | toggling to the theme the device already shows clears the override |
+| With red mode | red mode wins: `02-red-mode.css` loads after `02a` and redefines every dark token |
+| Status bar | one `theme-color` meta per device scheme; `App.tsx` rewrites both from `--bg` on any theme change |
+
+The dark token list appears twice in `02a-dark-mode.css` (class and media query).
+`tests/test_web_theme_tokens.py` fails if the two differ or if red mode stops
+redefining any dark token.
+
+### Visual language
+
+| Rule | Value |
+|---|---|
+| Surfaces | `--bg` page, `--card` sheet, `--input-bg` text fields; no bevels, no surface shadows |
+| Structure | 1px rules: `--line` (rows, sections), `--line-strong` (control outlines) |
+| Corners | `--radius` (2px) |
+| Shadow | popovers only (`--pop-shadow`) |
+| Color | chrome is ink + `--accent`; score-band colors are reserved for data |
+| Band text | `--excellent-ink` / `--good-ink` / `--fair-ink` / `--poor-ink` for text; the plain band tokens are fills (bars, borders, canvas) |
+| Contrast | `--text-dim` 7.9:1 and band inks 5.9:1+ on `--card`; no text below 4.5:1 |
+| Type | IBM Plex Sans for prose, actions and headings; IBM Plex Mono uppercase for data keys, table headers and section headers |
 
 ## What the web app does NOT do
 

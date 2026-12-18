@@ -19,18 +19,17 @@
 .tg-table th {
   text-align: left;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 4px 10px 6px;
-  background: rgba(0, 0, 0, 0.04);
-  border-top: 1px solid rgba(255, 255, 255, 0.65);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  background: none;
+  border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
 }
 .tg-table td {
-  padding: 6px 10px;
-  border-bottom: 1px solid rgba(var(--hairline-rgb), 0.6);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
   color: var(--text);
   white-space: nowrap;
 }
@@ -81,7 +80,7 @@
 }
 .ms-note {
   font-size: 12px;
-  color: var(--fair);
+  color: var(--fair-ink);
 }
 
 /* ── Milky Way card ──────────────────────────────────────────────────────── */
@@ -156,26 +155,26 @@
   color: var(--text-dim);
 }
 .mw-moon-flag {
-  color: var(--fair);
+  color: var(--fair-ink);
 }
 .mw-moon-badge {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--fair);
+  color: var(--fair-ink);
   margin-left: 4px;
 }
 .badge-poor {
-  color: var(--poor);
+  color: var(--poor-ink);
 }
-.mw-score.mw-score-band-excellent { color: var(--excellent); }
-.mw-score.mw-score-band-good      { color: var(--good); }
-.mw-score.mw-score-band-fair      { color: var(--fair); }
-.mw-score.mw-score-band-poor      { color: var(--poor); }
-.mw-sub-scores .mw-score-band-excellent { color: var(--excellent); }
-.mw-sub-scores .mw-score-band-good      { color: var(--good); }
-.mw-sub-scores .mw-score-band-fair      { color: var(--fair); }
-.mw-sub-scores .mw-score-band-poor      { color: var(--poor); }
+.mw-score.mw-score-band-excellent { color: var(--excellent-ink); }
+.mw-score.mw-score-band-good      { color: var(--good-ink); }
+.mw-score.mw-score-band-fair      { color: var(--fair-ink); }
+.mw-score.mw-score-band-poor      { color: var(--poor-ink); }
+.mw-sub-scores .mw-score-band-excellent { color: var(--excellent-ink); }
+.mw-sub-scores .mw-score-band-good      { color: var(--good-ink); }
+.mw-sub-scores .mw-score-band-fair      { color: var(--fair-ink); }
+.mw-sub-scores .mw-score-band-poor      { color: var(--poor-ink); }
 .mw-row {
   display: flex;
   gap: 10px;
@@ -200,24 +199,21 @@
 .mw-waypoints-detail {
   margin-top: 6px;
 }
-.mw-waypoints-summary {
+/* Inline disclosure: keeps the shared chevron (04-report-core.css) but drops
+   the section-header rule and type treatment. */
+details summary.mw-waypoints-summary {
+  margin: 0;
+  padding: 2px 0;
+  border-top: 0;
+  font-family: var(--sans);
   font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--text-dim);
-  cursor: pointer;
-  user-select: none;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
-.mw-waypoints-summary::before {
-  content: '▶';
-  font-size: 8px;
-  display: inline-block;
-  transition: transform 150ms ease-out;
-}
-.mw-waypoints-detail[open] .mw-waypoints-summary::before {
-  transform: rotate(90deg);
+details summary.mw-waypoints-summary:hover {
+  color: var(--text-h);
 }
 .mw-waypoints-table-wrap {
   animation: mwSlideDown 200ms ease-out;
@@ -258,14 +254,13 @@
   display: none !important;
 }
 .mw-dome-subtitle {
-  font-size: 9px;
+  font-size: 10px;
   font-family: var(--mono);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--text-dim);
   text-align: center;
-  opacity: 0.70;
 }
 .mw-dome-wrap svg {
   display: block;
@@ -307,7 +302,7 @@
   opacity: 0.55;
 }
 html.red-mode .mw-dome-ring-label {
-  fill: rgb(180, 60, 60);
+  fill: rgb(180, 0, 0);
 }
 .mw-dome-tick {
   stroke: var(--text-dim);
@@ -475,7 +470,7 @@ html.red-mode .sky-ribbon-band {
   opacity: 0.85;
   pointer-events: none;
 }
-html.red-mode .sky-tgt-label { fill: rgb(180, 60, 60); }
+html.red-mode .sky-tgt-label { fill: rgb(180, 0, 0); }
 
 /* Hover tooltip (foreignObject) */
 .sky-tooltip {
@@ -713,7 +708,7 @@ html.red-mode .sky-scrub-cloud { background: rgb(150, 0, 0); }
   letter-spacing: 0.07em;
   text-transform: uppercase;
   cursor: pointer;
-  opacity: 0.65;
+  opacity: 0.8;
   transition: opacity 0.15s, color 0.15s, border-color 0.15s;
 }
 .sky-layer-btn.active {
@@ -774,13 +769,13 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
   font-size: 12px;
   color: var(--text-dim);
 }
-.tg-table td.tg-sky.tg-sky-dark-sky     { color: var(--excellent); }
-.tg-table td.tg-sky.tg-sky-astro-night  { color: var(--good); }
-.tg-table td.tg-sky.tg-sky-twilight     { color: var(--fair); }
-.tg-table td.tg-sky.tg-sky-moon-wash-minor    { color: var(--good); }
-.tg-table td.tg-sky.tg-sky-moon-wash-moderate { color: var(--fair); }
-.tg-table td.tg-sky.tg-sky-moon-wash-severe   { color: var(--poor); }
-.tg-table td.tg-sky.tg-sky-moon-wash          { color: var(--poor); }
+.tg-table td.tg-sky.tg-sky-dark-sky     { color: var(--excellent-ink); }
+.tg-table td.tg-sky.tg-sky-astro-night  { color: var(--good-ink); }
+.tg-table td.tg-sky.tg-sky-twilight     { color: var(--fair-ink); }
+.tg-table td.tg-sky.tg-sky-moon-wash-minor    { color: var(--good-ink); }
+.tg-table td.tg-sky.tg-sky-moon-wash-moderate { color: var(--fair-ink); }
+.tg-table td.tg-sky.tg-sky-moon-wash-severe   { color: var(--poor-ink); }
+.tg-table td.tg-sky.tg-sky-moon-wash          { color: var(--poor-ink); }
 /* Not scoped to td — also applied directly to inline spans (e.g. .wx-atmos-transp)
    for cases that highlight just one value within a cell, not the whole row. */
 .wx-table .wx-gate-warn { font-weight: 700; }
@@ -799,7 +794,7 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
    both regardless of digit count. Dim by default; lights up past the same
    severity gate used for sustained wind (6.3 m/s). */
 .wx-wind-gust { display: inline-block; width: auto; text-align: left; color: var(--text-dim); }
-.wx-wind-gust-severe { color: var(--poor); font-weight: 700; }
+.wx-wind-gust-severe { color: var(--poor-ink); font-weight: 700; }
 /* Temp/dew-point combined readout — same fixed-width technique as the wind
    readout above. Dew point sits between two visible neighbors ("/" and the
    unit), so like the wind gust it gets no fixed box (would leave a gap on one
@@ -813,7 +808,7 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
 }
 .wx-temp-sep { display: inline-block; margin: 0 1px; color: var(--text-dim); }
 .wx-dew-val { display: inline-block; width: auto; text-align: left; }
-.wx-dew-warn { color: var(--poor); font-weight: 700; }
+.wx-dew-warn { color: var(--poor-ink); font-weight: 700; }
 /* Combined Seeing/Transparency readout — always wraps to two lines (Seeing above
    Transparency) rather than sitting side by side, so it never needs width for
    "Excellent / Excellent" on one line. Flex goes on the inner span, NOT the td
@@ -891,13 +886,13 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
   font-size: 12px;
   color: var(--text-dim);
 }
-.tg-sky-inline.tg-sky-dark-sky     { color: var(--excellent); }
-.tg-sky-inline.tg-sky-astro-night  { color: var(--good); }
-.tg-sky-inline.tg-sky-twilight     { color: var(--fair); }
-.tg-sky-inline.tg-sky-moon-wash-minor    { color: var(--good); }
-.tg-sky-inline.tg-sky-moon-wash-moderate { color: var(--fair); }
-.tg-sky-inline.tg-sky-moon-wash-severe   { color: var(--poor); }
-.tg-sky-inline.tg-sky-moon-wash          { color: var(--poor); }
+.tg-sky-inline.tg-sky-dark-sky     { color: var(--excellent-ink); }
+.tg-sky-inline.tg-sky-astro-night  { color: var(--good-ink); }
+.tg-sky-inline.tg-sky-twilight     { color: var(--fair-ink); }
+.tg-sky-inline.tg-sky-moon-wash-minor    { color: var(--good-ink); }
+.tg-sky-inline.tg-sky-moon-wash-moderate { color: var(--fair-ink); }
+.tg-sky-inline.tg-sky-moon-wash-severe   { color: var(--poor-ink); }
+.tg-sky-inline.tg-sky-moon-wash          { color: var(--poor-ink); }
 /* Inline weather icon in Target cell */
 .tg-wx-inline {
   display: inline-flex;
@@ -906,10 +901,10 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
   color: var(--text-dim);
   vertical-align: middle;
 }
-.tg-wx-inline.wx-rating-excellent { color: var(--excellent); }
-.tg-wx-inline.wx-rating-good      { color: var(--good); }
-.tg-wx-inline.wx-rating-fair      { color: var(--fair); }
-.tg-wx-inline.wx-rating-poor      { color: var(--poor); }
+.tg-wx-inline.wx-rating-excellent { color: var(--excellent-ink); }
+.tg-wx-inline.wx-rating-good      { color: var(--good-ink); }
+.tg-wx-inline.wx-rating-fair      { color: var(--fair-ink); }
+.tg-wx-inline.wx-rating-poor      { color: var(--poor-ink); }
 /* Inline glow badge in Target cell */
 .tg-glow-inline {
   font-size: 11px;
@@ -966,7 +961,7 @@ html.red-mode .tg-blocked-toggle:hover { color: var(--text); }
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;
-  color: var(--poor);
+  color: var(--poor-ink);
   white-space: nowrap;
 }
 
