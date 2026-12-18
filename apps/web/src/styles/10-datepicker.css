@@ -9,20 +9,26 @@
   gap: 8px;
   width: 100%;
   padding: 11px 12px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.28);
-  border-radius: 3px;
+  background: var(--input-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   color: var(--text-h);
   font: inherit;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.10);
+  box-shadow: none;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s;
 }
-.dp-trigger:hover,
+.dp-trigger:hover {
+  border-color: rgba(var(--hairline-rgb), 0.42);
+}
 .dp-trigger[aria-expanded="true"] {
   outline: none;
   border-color: var(--accent);
+}
+.dp-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 .dp-cal-icon {
   flex-shrink: 0;
@@ -40,12 +46,9 @@
   min-width: 260px;
   z-index: 60;
   background: var(--pop-bg);
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
-  border-left: 1px solid rgba(255, 255, 255, 0.85);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
-  border-right: 1px solid rgba(0, 0, 0, 0.22);
-  border-radius: 3px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--pop-shadow);
   padding: 0;
   overflow: hidden;
   animation: dropdown-in 0.13s ease both;
@@ -55,9 +58,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.05);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.60);
+  background: none;
+  border-bottom: 1px solid var(--line);
 }
 .dp-month-label {
   font-size: 11px;
@@ -73,24 +75,15 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-top: 1px solid rgba(255, 255, 255, 0.80);
-  border-left: 1px solid rgba(255, 255, 255, 0.80);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
-  border-right: 1px solid rgba(0, 0, 0, 0.22);
-  border-radius: 2px;
-  background: var(--field-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--text-dim);
   cursor: pointer;
   transition: color 0.12s;
 }
 .dp-nav-btn:hover {
   color: var(--text-h);
-}
-.dp-nav-btn:active {
-  border-top: 1px solid rgba(0, 0, 0, 0.22);
-  border-left: 1px solid rgba(0, 0, 0, 0.22);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.80);
-  border-right: 1px solid rgba(255, 255, 255, 0.80);
 }
 .dp-grid {
   display: grid;
@@ -108,9 +101,8 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-dim);
-  background: rgba(0, 0, 0, 0.04);
-  border-top: 1px solid rgba(255, 255, 255, 0.60);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.10);
+  font-family: var(--mono);
+  font-weight: 500;
   margin: 0 -2px 4px;
 }
 /* Day cells: 42px ≈ 25% larger than the native ~34px cell */
@@ -120,7 +112,7 @@
   align-items: center;
   justify-content: center;
   height: 42px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -159,35 +151,23 @@
 .dp-footer {
   margin: 0;
   padding: 10px 14px;
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.65);
-  background: rgba(0, 0, 0, 0.03);
+  border-top: 1px solid var(--line);
+  background: none;
 }
 .dp-today-btn {
   width: 100%;
   padding: 8px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.80);
-  border-left: 1px solid rgba(255, 255, 255, 0.80);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.20);
-  border-right: 1px solid rgba(0, 0, 0, 0.20);
-  border-radius: 2px;
-  background: var(--field-bg);
-  color: var(--text-dim);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
   font: inherit;
-  font-family: var(--mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   cursor: pointer;
-  transition: color 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
 .dp-today-btn:hover {
   color: var(--text-h);
-}
-.dp-today-btn:active {
-  border-top: 1px solid rgba(0, 0, 0, 0.20);
-  border-left: 1px solid rgba(0, 0, 0, 0.20);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.80);
-  border-right: 1px solid rgba(255, 255, 255, 0.80);
+  border-color: rgba(var(--hairline-rgb), 0.42);
 }

@@ -8,6 +8,7 @@
    initial render-blocking bundle. Red-mode, form, empty-state, and date
    picker stay here since they're all reachable on the bare homepage. */
 @import './styles/01-base.css';
+@import './styles/02a-dark-mode.css';
 @import './styles/02-red-mode.css';
 @import './styles/03-form.css';
 @import './styles/09-empty-state.css';

@@ -12,39 +12,28 @@
     padding: 12px 4px max(48px, calc(48px + env(safe-area-inset-bottom)));
   }
 
+  /* Wordmark + toggles on the first row, site links on their own row below. */
   .masthead {
-    margin-bottom: 10px;
-    display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 12px 20px;
-  }
-  .masthead-nav {
-    position: static;
-    padding: 0;
-  }
-  .night-vision-toggle {
-    position: static;
-    display: flex;
-    width: fit-content;
+    gap: 10px 16px;
+    padding: 0 6px 12px;
   }
   .masthead h1 {
+    font-size: 1.125rem;
+  }
+  .masthead-actions {
+    order: 1;
+  }
+  .masthead-nav {
+    order: 2;
     flex-basis: 100%;
-    justify-content: center;
-    font-size: 1.375rem;
   }
   .card {
-    border-radius: 2px;
     padding: 8px;
   }
   .mode-toggle button {
-    font-size: 0.6875rem;
-    padding: 7px 4px;
-    white-space: normal;
-    line-height: 1.2;
-    text-align: center;
-    min-width: 0;
+    font-size: 0.8125rem;
+    margin-right: 18px;
   }
   .coords {
     grid-template-columns: 1fr;
@@ -58,9 +47,6 @@
 @media (max-width: 480px) {
   .es-caps {
     grid-template-columns: 1fr;
-  }
-  .masthead h1 {
-    font-size: 1.25rem;
   }
 
   /* Date Picker Mobile Compression */

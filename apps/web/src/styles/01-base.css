@@ -53,35 +53,92 @@ html, body {
   width: 100%;
   max-width: clamp(300px, 95vw, 1200px);
   margin: 0 auto;
-  padding: 32px 20px max(64px, calc(64px + env(safe-area-inset-bottom)));
+  padding: 20px 20px max(64px, calc(64px + env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
 /* ── masthead ─────────────────────────────────────────────── */
+/* One ruled bar: wordmark left, site links + night-vision toggle right. */
 .masthead {
-  position: relative;
-  text-align: center;
-  margin-bottom: 12px;
-}
-/* Site links, top-left; mirrors the night-vision toggle top-right. */
-.masthead-nav {
-  position: absolute;
-  top: 0;
-  left: 0;
   display: flex;
-  gap: 16px;
-  padding: 6px 0;
-  font: 500 12px var(--sans);
-  letter-spacing: 0.01em;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.masthead-nav {
+  display: flex;
+  gap: 20px;
+  font: 500 13px var(--sans);
+  letter-spacing: 0;
 }
 .masthead-nav a {
   color: var(--text-dim);
   text-decoration: none;
+  transition: color 0.15s;
 }
 .masthead-nav a:hover {
-  color: var(--accent);
+  color: var(--text-h);
+}
+
+/* Theme toggle + night-vision toggle, kept together at the right. */
+.masthead-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.theme-toggle:hover {
+  color: var(--text-h);
+  border-color: rgba(var(--hairline-rgb), 0.42);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── disclosure chevron ───────────────────────────────────── */
+/* Shared by every <details>: the homepage scope toggle and the report
+   sections (whose header styling lives in 04-report-core.css). */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 10px 2px 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  vertical-align: middle;
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+  margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  details > summary::before { transition: none; }
 }
 
 /* ── Page footer (colophon) ────────────────────────────────────────────────
@@ -98,10 +155,9 @@ html, body {
   text-align: center;
   font-size: 12px;
   line-height: 1.6;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(0, 0, 0, 0.10);
-  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.70);
+  margin-top: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 .colophon-label {
   font-size: 11px;

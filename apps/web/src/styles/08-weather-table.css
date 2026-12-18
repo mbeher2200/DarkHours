@@ -1,13 +1,4 @@
 /* ── weather table ────────────────────────────────────────── */
-.wx-details summary {
-  color: var(--text-dim);
-  font-size: 11px;
-  font-family: var(--mono);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  cursor: pointer;
-}
 /* Forecast provenance badge — dense instrument-readout footer under the table */
 .wx-provenance {
   display: flex;
@@ -15,14 +6,14 @@
   gap: 4px 10px;
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px dashed rgba(var(--hairline-rgb), 0.4);
+  border-top: 1px dashed var(--line-strong);
   font-family: var(--mono);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-dim);
 }
-.wx-prov-sep { opacity: 0.5; }
+.wx-prov-sep { opacity: 0.8; }
 /* Timeline event rows interleaved in the weather table */
 /* NOW marker — current time in the location's TZ, shown only while inside the night window */
 .wx-now-row td {
@@ -62,7 +53,7 @@ html.red-mode .wx-now-row td.wx-now-time {
 
 .wx-ev-row td {
   padding: 0;
-  border-bottom: 1px solid rgba(var(--hairline-rgb), 0.5);
+  border-bottom: 1px solid var(--line);
 }
 /* Time cell: restore padding, solid bg for sticky cover, accent border to mark event rows */
 .wx-ev-row td.wx-ev-time {
@@ -123,7 +114,7 @@ html.red-mode .wx-now-row td.wx-now-time {
   content: '';
   flex: 0 1 32px;
   height: 0;
-  border-top: 1px solid rgba(var(--hairline-rgb), 0.6);
+  border-top: 1px solid var(--line-strong);
 }
 .wx-ev-row.wx-ev-astro .wx-ev-divider::before { margin-right: 12px; }
 .wx-ev-row.wx-ev-astro .wx-ev-divider::after  { margin-left: 12px; }
@@ -137,7 +128,7 @@ html.red-mode .wx-now-row td.wx-now-time {
    mix disappears into the dark card background. */
 .wx-table tr.wx-row-astro td,
 .wx-table tr.wx-row-astro td.wx-time {
-  background: color-mix(in oklab, oklch(0.50 0.12 262) 24%, var(--card));
+  background: color-mix(in oklab, oklch(0.50 0.12 262) var(--astro-mix), var(--card));
 }
 .wx-table tr.wx-row-astro td.wx-time {
   border-left: 2px solid color-mix(in oklab, var(--ev-astro) 60%, transparent);
@@ -146,7 +137,7 @@ html.red-mode .wx-now-row td.wx-now-time {
    horizon so it's only partial darkness, not the full moon-down tone above. */
 .wx-table tr.wx-row-astro-lit td,
 .wx-table tr.wx-row-astro-lit td.wx-time {
-  background: color-mix(in oklab, oklch(0.50 0.12 262) 12%, var(--card));
+  background: color-mix(in oklab, oklch(0.50 0.12 262) var(--astro-lit-mix), var(--card));
 }
 .wx-table-wrap {
   overflow-x: auto;
@@ -163,19 +154,18 @@ html.red-mode .wx-now-row td.wx-now-time {
 .wx-table th {
   text-align: left;
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 4px 6px 6px;
-  background: rgba(0, 0, 0, 0.04);
-  border-top: 1px solid rgba(255, 255, 255, 0.65);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  background: none;
+  border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
 }
 .wx-table td {
   /* B: tighter padding */
   padding: 7px 6px;
-  border-bottom: 1px solid rgba(var(--hairline-rgb), 0.6);
+  border-bottom: 1px solid var(--line);
   color: var(--text);
   white-space: nowrap;
 }

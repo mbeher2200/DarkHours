@@ -1,0 +1,81 @@
+/* ── Dark theme ───────────────────────────────────────────── */
+/* Follows the device setting (prefers-color-scheme) with no JS, so the
+   prerendered page paints dark before hydration. The masthead toggle stores an
+   override that App.tsx applies as a class on <html>:
+     .dark-mode   forces dark on a light device
+     .light-mode  forces light on a dark device
+   Same structure as light: one surface for page and cards, separated by rules.
+   Only token values change, so the two blocks below must stay identical.
+   Imported before 02-red-mode.css: night vision wins over either theme. */
+html.dark-mode {
+  color-scheme: dark;
+  --bg: #181818;
+  --card: #181818;
+  --field-bg: #222222;
+  --input-bg: #1D1D1D;
+  --pop-bg: #242424;
+  --on-accent: #0D1424;
+  --tint-rgb: 137, 169, 232;
+  --hairline-rgb: 232, 232, 232;
+  --pop-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.7);
+  --text-h: #EEEEEE;          /* 14.8:1 on --card */
+  --text: #CDCDCD;            /* 11.2:1 */
+  --text-dim: #A8A8A8;        /* 7.6:1 */
+  --accent: #89A9E8;          /* 7.5:1; --on-accent on it 7.8:1 */
+  --accent-hover: #A0BBF0;
+  --accent-active: #7595D9;
+  --button-bg: #2E4F8F;       /* deep fill, not the pale --accent; ink 7.6:1 */
+  --button-bg-hover: #365A9F;
+  --button-bg-active: #284579;
+  --button-ink: #EEF2FA;
+  --nv-ink: #E0625C;
+  --nv-ink-hover: #EC7A74;
+  --nv-rgb: 224, 98, 92;
+  --excellent-ink: #6FC6A8;   /* fills (--excellent etc.) are unchanged */
+  --good-ink: #93AFE6;
+  --fair-ink: #E5B266;
+  --poor-ink: #EC8C86;
+  --dh-wash-rgb: 232, 232, 232;
+  --ev-sun: oklch(0.75 0.15 63);
+  --ev-moon: oklch(0.70 0.09 248);
+  --ev-astro: oklch(0.65 0.13 272);
+  --astro-mix: 24%;
+  --astro-lit-mix: 12%;
+}
+@media (prefers-color-scheme: dark) {
+  html:not(.light-mode) {
+    color-scheme: dark;
+    --bg: #181818;
+    --card: #181818;
+    --field-bg: #222222;
+    --input-bg: #1D1D1D;
+    --pop-bg: #242424;
+    --on-accent: #0D1424;
+    --tint-rgb: 137, 169, 232;
+    --hairline-rgb: 232, 232, 232;
+    --pop-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.7);
+    --text-h: #EEEEEE;
+    --text: #CDCDCD;
+    --text-dim: #A8A8A8;
+    --accent: #89A9E8;
+    --accent-hover: #A0BBF0;
+    --accent-active: #7595D9;
+    --button-bg: #2E4F8F;
+    --button-bg-hover: #365A9F;
+    --button-bg-active: #284579;
+    --button-ink: #EEF2FA;
+    --nv-ink: #E0625C;
+    --nv-ink-hover: #EC7A74;
+    --nv-rgb: 224, 98, 92;
+    --excellent-ink: #6FC6A8;
+    --good-ink: #93AFE6;
+    --fair-ink: #E5B266;
+    --poor-ink: #EC8C86;
+    --dh-wash-rgb: 232, 232, 232;
+    --ev-sun: oklch(0.75 0.15 63);
+    --ev-moon: oklch(0.70 0.09 248);
+    --ev-astro: oklch(0.65 0.13 272);
+    --astro-mix: 24%;
+    --astro-lit-mix: 12%;
+  }
+}

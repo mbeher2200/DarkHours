@@ -103,7 +103,7 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
         <td className="wx-num sat-set-col">{cell(isFetching, setAlt)}</td>
         <td className="wx-num sat-set-col">{cell(isFetching, az(p.set_az_deg))}</td>
         <td className="wx-num sat-dur-col">{cell(isFetching, `${p.duration_min.toFixed(0)}m`)}</td>
-        <td className="wx-num" style={moonSepLow ? {color: 'var(--excellent)', fontWeight: 700, fontSize: '1rem'} : undefined}>{cell(isFetching, moonStr)}</td>
+        <td className="wx-num" style={moonSepLow ? {color: 'var(--excellent-ink)', fontWeight: 700, fontSize: '1rem'} : undefined}>{cell(isFetching, moonStr)}</td>
         {report.light_dome && (
           <td className="wx-num cond-glow" style={satGlow != null && satGlow >= 0.03 ? glowStyle(satGlow) : undefined}>
             {cell(isFetching, satGlow != null && satGlow >= 0.03 ? glowLabel(satGlow) : '—')}
