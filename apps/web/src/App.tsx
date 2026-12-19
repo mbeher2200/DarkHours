@@ -7,7 +7,7 @@ import DatePicker from './DatePicker'
 import type { NightReport } from './types'
 import { readLocalStorage } from './env'
 import { useTheme } from './theme'
-import { FEATURES } from './content/features'
+import { FEATURE_GROUPS } from './content/features'
 
 // ReportCard (and everything it pulls in — report/*, CalendarRangePicker,
 // OutlookTelemetryRibbon) only ever renders after a successful /night fetch,
@@ -35,6 +35,14 @@ const SAMPLE_REPORTS: [string, string, string][] = [
   ['Sedona, AZ',         'Sedona, Arizona',                          'Bortle 7. Try the nearby dark sky search from here.'],
   ['Death Valley, CA',   'Death Valley, California',                 'One of the darkest places in the US.'],
   ['Cherry Springs, PA', 'Cherry Springs State Park, Pennsylvania',  'Bortle 2, the best-known dark site in the East.'],
+]
+
+// The 0-10 score bands (format.ts scoreBand), shown as a labeled scale on the empty state.
+const SCORE_BANDS: [string, string, string][] = [
+  ['poor',      'Poor',      '0–4'],
+  ['fair',      'Fair',      '4–6'],
+  ['good',      'Good',      '6–8'],
+  ['excellent', 'Excellent', '8–10'],
 ]
 
 type PlaceItem =
@@ -596,10 +604,10 @@ export default function App() {
       <header className="masthead">
         <h1>
           <span className="masthead-logo" aria-hidden="true">
-            <span className="masthead-logo-cell" style={{background:'#C85656', width:'14px'}} />
-            <span className="masthead-logo-cell" style={{background:'#D99B41', width:'20px'}} />
-            <span className="masthead-logo-cell" style={{background:'#3A8772', width:'10px'}} />
-            <span className="masthead-logo-cell" style={{background:'#5BC0DE', width:'24px'}} />
+            <span className="masthead-logo-cell" style={{background:'#C85656', width:'58%'}} />
+            <span className="masthead-logo-cell" style={{background:'#D99B41', width:'83%'}} />
+            <span className="masthead-logo-cell" style={{background:'#3A8772', width:'42%'}} />
+            <span className="masthead-logo-cell" style={{background:'#5BC0DE', width:'100%'}} />
           </span>
           DarkHours
         </h1>
@@ -855,7 +863,7 @@ export default function App() {
               Report scope
               {(wxForecastUnavailable || satUnavailable) && (
                 <span className="scope-diag">
-                  {' — '}
+                  {': '}
                   {[
                     wxForecastUnavailable ? 'weather out of range' : null,
                     satUnavailable ? (isPastDate ? 'satellites past date' : 'satellites out of range') : null,
@@ -864,22 +872,22 @@ export default function App() {
               )}
             </summary>
             <div className="scope-grid">
-              <span className="scope-item"><span className="scope-brk">[■]</span>Lunar</span>
+              <span className="scope-item">Lunar</span>
               {wxForecastUnavailable
-                ? <span className="scope-item scope-dim"><span className="scope-brk">[ ]</span>Weather<span className="scope-diag"> · Out of range</span></span>
-                : <span className="scope-item"><span className="scope-brk">[■]</span>Weather</span>
+                ? <span className="scope-item scope-dim">Weather<span className="scope-diag"> · Out of range</span></span>
+                : <span className="scope-item">Weather</span>
               }
-              <span className="scope-item"><span className="scope-brk">[■]</span>Targets &amp; Milky Way</span>
-              <span className="scope-item"><span className="scope-brk">[■]</span>Aurora</span>
-              <span className="scope-item"><span className="scope-brk">[■]</span>Meteor Showers</span>
+              <span className="scope-item">Targets &amp; Milky Way</span>
+              <span className="scope-item">Aurora</span>
+              <span className="scope-item">Meteor Showers</span>
               {wxForecastUnavailable
-                ? <span className="scope-item scope-dim"><span className="scope-brk">[ ]</span>Clear Dark Hours<span className="scope-diag"> · Out of range</span></span>
-                : <span className="scope-item"><span className="scope-brk">[■]</span>Clear Dark Hours</span>
+                ? <span className="scope-item scope-dim">Clear Dark Hours<span className="scope-diag"> · Out of range</span></span>
+                : <span className="scope-item">Clear Dark Hours</span>
               }
-              <span className="scope-item"><span className="scope-brk">[■]</span>Sky &amp; Horizon Glow</span>
+              <span className="scope-item">Sky &amp; Horizon Glow</span>
               {satUnavailable
-                ? <span className="scope-item scope-dim"><span className="scope-brk">[ ]</span>Satellites<span className="scope-diag"> · {isPastDate ? 'Past date' : 'Out of range'}</span></span>
-                : <span className="scope-item"><span className="scope-brk">[■]</span>Satellites</span>
+                ? <span className="scope-item scope-dim">Satellites<span className="scope-diag"> · {isPastDate ? 'Past date' : 'Out of range'}</span></span>
+                : <span className="scope-item">Satellites</span>
               }
             </div>
           </details>
@@ -934,26 +942,54 @@ export default function App() {
             </p>
           </div>
 
-          <div className="es-score-scale">
-            <div className="es-score-bar" />
+          <div className="es-quickstart">
+            <span className="es-quickstart-label">Try a sample report</span>
+            {sampleLinks}
           </div>
 
-          <h2 className="es-caps-label">Features</h2>
-
-          <div className="es-caps">
-            {FEATURES.map(([k, v]) => (
-              <div key={k} className="es-cap">
-                <h3 className="es-cap-k">{k}</h3>
-                <span className="es-cap-v">{v}</span>
-              </div>
-            ))}
+          <div className="es-scale">
+            <p className="es-scale-caption">Every report starts with a score for the night, from 0 to 10.</p>
+            <div className="es-scale-bands">
+              {SCORE_BANDS.map(([band, label, range]) => (
+                <div key={band} className={`es-scale-band es-scale-${band}`}>
+                  <span className="es-scale-label">{label}</span>
+                  <span className="es-scale-range">{range}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="es-caps-more">
-            <span className="es-cap-k es-caps-more-label">Also included:</span>
-            <p className="es-caps-more-body">
-              Bortle class, SQM, seeing and transparency forecasts, and a red night-vision mode to help keep your dark adaptation when using it at night.
-            </p>
+          <div className="es-divider" />
+
+          <h2 className="es-caps-label">What's in a report</h2>
+
+          <div className="es-groups">
+            {FEATURE_GROUPS.map((g, i) => {
+              const group = (
+                <section key={g.title} className="es-group">
+                  <h3 className="es-group-title">{g.title}</h3>
+                  {g.items.map(([k, v]) => (
+                    <div key={k} className="es-cap">
+                      <h4 className="es-cap-k">{k}</h4>
+                      <p className="es-cap-v">{v}</p>
+                    </div>
+                  ))}
+                </section>
+              )
+              // The last (shortest) column also carries the "Also included" list.
+              if (i < FEATURE_GROUPS.length - 1) return group
+              return (
+                <div key={g.title} className="es-group-stack">
+                  {group}
+                  <section className="es-group">
+                    <h3 className="es-group-title">Also included</h3>
+                    <p className="es-cap-v">
+                      Bortle class, SQM, seeing and transparency forecasts, and a red night-vision mode to help keep your dark adaptation when using it at night.
+                    </p>
+                  </section>
+                </div>
+              )
+            })}
           </div>
 
           <div className="es-divider" />
@@ -1001,12 +1037,6 @@ export default function App() {
             </div>
           </div>
 
-          <div className="es-divider" />
-
-          <div className="es-quickstart">
-            <span className="es-quickstart-label">View a sample report</span>
-            {sampleLinks}
-          </div>
         </div>
       )}
       {!report && loading && <ReportSkeleton />}

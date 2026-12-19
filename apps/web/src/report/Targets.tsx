@@ -215,7 +215,7 @@ const _BLOCKER_PRIORITY: [string, string, string][] = [
 
 export function blockerLabel(blockers: string[]): string {
   for (const [key, label] of _BLOCKER_PRIORITY) if (blockers.includes(key)) return label
-  return 'Unavailable Tonight'
+  return 'Unavailable tonight'
 }
 
 export function blockerReason(blockers: string[]): string | null {
@@ -593,21 +593,27 @@ export function TargetsTable({ targets, report }: { targets: VisibleTarget[]; re
                     onClick={() => setShowBlocked(v => !v)}
                   >
                     <span className="tg-blocked-caret" aria-hidden="true">{showBlocked ? '▾' : '▸'}</span>
-                    {`Unavailable Tonight (${unviable.length})`}
-                    <span className="tg-blocked-counts">
-                      {' — '}
-                      {(() => {
-                        const counts = new Map<string, number>()
-                        for (const t of unviable) {
-                          const label = blockerLabel(t.windows[0]?.blockers ?? [])
-                          counts.set(label, (counts.get(label) ?? 0) + 1)
-                        }
-                        return [...counts.entries()]
-                          .sort((a, b) => b[1] - a[1])
-                          .map(([label, n]) => (n > 1 ? `${label} ×${n}` : label))
-                          .join(' · ')
-                      })()}
-                    </span>
+                    {`Unavailable tonight (${unviable.length})`}
+                    {(() => {
+                      // Only named blockers; the generic fallback would just repeat the heading.
+                      const counts = new Map<string, number>()
+                      for (const t of unviable) {
+                        const blockers = t.windows[0]?.blockers ?? []
+                        if (!blockerReason(blockers)) continue
+                        const label = blockerLabel(blockers)
+                        counts.set(label, (counts.get(label) ?? 0) + 1)
+                      }
+                      if (!counts.size) return null
+                      return (
+                        <span className="tg-blocked-counts">
+                          {': '}
+                          {[...counts.entries()]
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([label, n]) => (n > 1 ? `${label} ×${n}` : label))
+                            .join(' · ')}
+                        </span>
+                      )
+                    })()}
                   </button>
                 </td>
               </tr>

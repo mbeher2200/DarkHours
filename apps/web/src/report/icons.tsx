@@ -136,9 +136,9 @@ export function moonPhaseIconName(phaseName: string, illuminationPct: number): s
 }
 
 // Clear-sky moon phase glyph — same outline/inverted-fill treatment as MoonPhaseCloudyIcon
-// below, minus the cloud: New is solid dark (currentColor), Full is solid light (var(--card),
-// the theme's card/page surface rather than a hardcoded #fff so it still reads correctly in
-// red-mode/dark-mode), everything in between is stroke-only with a transparent middle. No scale
+// below, minus the cloud: New and Full are solid discs filled from --moon-new-fill /
+// --moon-full-fill (index.css; swapped by the dark and red themes so the lit disc is always
+// the bright one), everything in between is stroke-only with a transparent middle. No scale
 // transform here (unlike the cloudy variant, this renders at native/full size), so strokeWidth
 // is set directly in the 30-unit viewBox space rather than needing to account for a shrink.
 export function MoonPhaseIcon({ phaseName, illuminationPct, size = 19, style }: {
@@ -148,10 +148,10 @@ export function MoonPhaseIcon({ phaseName, illuminationPct, size = 19, style }: 
   const isNew = moonIconName === 'wi-moon-new'
   const isFull = moonIconName === 'wi-moon-full'
   const moonD = WI_PATHS[isNew || isFull ? 'wi-moon-full' : moonIconName]
-  const fill = isNew ? 'currentColor' : isFull ? 'var(--card)' : 'none'
+  const fill = isNew ? 'var(--moon-new-fill)' : isFull ? 'var(--moon-full-fill)' : 'none'
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 30 30" fill="currentColor" style={{ flexShrink: 0, ...style }}>
-      <path d={moonD} fill={fill} stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={moonD} style={{ fill }} stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
     </svg>
   )
 }
@@ -203,11 +203,10 @@ export function MoonPhaseCloudyIcon({ phaseName, illuminationPct, size = 19, sty
   // read as a thin outline by itself), which is the wrong shape to fill solid, so both extremes
   // reuse wi-moon-full's plain single-boundary disc and differ only in fill color.
   const moonD = WI_PATHS[isNew || isFull ? 'wi-moon-full' : moonIconName]
-  // currentColor for New ("totally dark" — the ink color, matching the rest of the icon set);
-  // var(--card) for Full ("all white" — the theme's card/page surface, so it stays a light disc
-  // in light mode and doesn't hardcode a literal #fff that would look wrong against red-mode's
-  // dark surfaces). Everything in between stays fill="none" (see below).
-  const moonFill = isNew ? 'currentColor' : isFull ? 'var(--card)' : 'none'
+  // --moon-new-fill / --moon-full-fill (index.css): on a light page New is the ink color and
+  // Full is the page surface; the dark and red themes swap them so the lit disc is always the
+  // bright one. Everything in between stays fill="none" (see below).
+  const moonFill = isNew ? 'var(--moon-new-fill)' : isFull ? 'var(--moon-full-fill)' : 'none'
   // Same fill color for both shapes means paint order alone can't make the cloud read as "in
   // front" — a plain union just adds the cloud's bumps onto the moon's silhouette. So the cloud's
   // footprint is cut out of the moon first, then the full cloud is drawn over that hole — genuine
@@ -246,7 +245,7 @@ export function MoonPhaseCloudyIcon({ phaseName, illuminationPct, size = 19, sty
             strokeWidth is in the path's own pre-transform units, so it's divided by
             MOON_OVERLAY_TRANSFORM's 0.54 scale to land close to the cloud's rendered line weight
             (~1.6 final units) rather than 3x thinner than it once scales down. */}
-        <path d={moonD} transform={MOON_OVERLAY_TRANSFORM} fill={moonFill} stroke="currentColor" strokeWidth={3} strokeLinejoin="round" />
+        <path d={moonD} transform={MOON_OVERLAY_TRANSFORM} style={{ fill: moonFill }} stroke="currentColor" strokeWidth={3} strokeLinejoin="round" />
       </g>
       <path d={WI_PATHS['cloud']} transform={CLOUD_OVERLAY_TRANSFORM} />
     </svg>
@@ -350,28 +349,28 @@ export function showCloudTotal({ code, cloudCover, precipType, windSpeedMs, wind
 // the provider (transparency is a generic string, not a strict union) still falls back
 // gracefully via the `?? p.transparency` at the call site.
 export const TRANSP_ABBR: Record<string, string> = {
-  Excellent: 'Optimal',
+  Excellent: 'Excellent',
   Good: 'Good',
   Fair: 'Fair',
   Poor: 'Poor',
 }
 
 // Seeing (arcsec, lower = better) → the same 4-tier scale as TRANSP_ABBR, so the two
-// halves of the combined column read consistently ("Optimal / Good", not "Exc / Good").
-export function seeingTier(arcsec: number): 'Optimal' | 'Good' | 'Fair' | 'Poor' {
-  if (arcsec < 1.0) return 'Optimal'
+// halves of the combined column read consistently ("Excellent / Good", not "Exc / Good").
+export function seeingTier(arcsec: number): 'Excellent' | 'Good' | 'Fair' | 'Poor' {
+  if (arcsec < 1.0) return 'Excellent'
   if (arcsec <= 1.5) return 'Good'
   if (arcsec <= 2.0) return 'Fair'
   return 'Poor'
 }
 
 // ── Clarity / Seeing bar readout ─────────────────────────────────────────────
-// A quality (not volume) meter: "Full = Optimal". Both seeing and transparency
-// normalize to the same 4-tier vocabulary upstream (Poor/Fair/Good/Optimal, via
+// A quality (not volume) meter: "Full = Excellent". Both seeing and transparency
+// normalize to the same 4-tier vocabulary upstream (Poor/Fair/Good/Excellent, via
 // seeingTier + TRANSP_ABBR), which maps 1:1 onto a proportional fill by the
 // named index below.
 const QUALITY_INDEX: Record<string, number> = {
-  Poor: 1, Fair: 2, Good: 3, Optimal: 4, Excellent: 4,
+  Poor: 1, Fair: 2, Good: 3, Excellent: 4,
 }
 const EQ_SEGMENTS = 4
 

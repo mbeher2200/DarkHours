@@ -62,12 +62,9 @@
   border-bottom: 1px solid var(--line);
 }
 .dp-month-label {
-  font-size: 11px;
-  font-family: var(--mono);
-  font-weight: 500;
   color: var(--text-h);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 13px;
+  font-weight: 600;
 }
 .dp-nav-btn {
   display: flex;
@@ -96,14 +93,10 @@
   align-items: center;
   justify-content: center;
   height: 26px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-dim);
-  font-family: var(--mono);
-  font-weight: 500;
   margin: 0 -2px 4px;
+  font-size: 11px;
+  font-weight: 600;
 }
 /* Day cells: 42px ≈ 25% larger than the native ~34px cell */
 .dp-day,

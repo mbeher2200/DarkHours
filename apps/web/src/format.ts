@@ -73,18 +73,10 @@ export function formatAge(iso: string | null): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return '—'
   const mins = Math.max(0, Math.round((Date.now() - then) / 60000))
-  if (mins < 60) return `${mins}m ago`
-  return `${Math.floor(mins / 60)}h ago`
-}
-
-// "14:32Z" — UTC HH:MM with Z suffix, for the provenance badge's ISSUED field
-export function formatIssuedUtc(iso: string | null): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  const hh = String(d.getUTCHours()).padStart(2, '0')
-  const mm = String(d.getUTCMinutes()).padStart(2, '0')
-  return `${hh}:${mm}Z`
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const hrs = Math.floor(mins / 60)
+  return `${hrs} hour${hrs === 1 ? '' : 's'} ago`
 }
 
 // Short timezone abbreviation, e.g. "MST", "PDT"

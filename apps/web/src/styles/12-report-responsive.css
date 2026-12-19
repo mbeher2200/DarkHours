@@ -126,7 +126,7 @@
   .nearby-table th {
     white-space: normal;
     padding: 4px 2px;
-    font-size: 10px;
+    font-size: 11px;
     vertical-align: bottom;
     background: none;
     border-bottom: 1px solid var(--line-strong);
@@ -288,7 +288,7 @@
      consistent so columns read as evenly spaced rather than crammed unevenly. */
   .wx-table th {
     padding: 2px 2px 3px;
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0.03em;
     white-space: normal;
     vertical-align: bottom; /* Clean bottom alignment */
@@ -365,7 +365,7 @@
   }
   .tg-table th {
     padding: 3px 6px 4px;
-    font-size: 9px;
+    font-size: 11px;
     white-space: normal;
   }
   .tg-table td {
@@ -380,7 +380,7 @@
   .poi-maplink,
   .poi-area,
   .poi-badge {
-    font-size: 9px;
+    font-size: 11px;
   }
   .poi-maplink svg {
     width: 11px;
@@ -416,7 +416,7 @@
     display: none;
   }
   .sky-hud-v-long {
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0;
   }
 }

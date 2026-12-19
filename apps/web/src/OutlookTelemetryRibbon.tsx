@@ -110,12 +110,12 @@ export default function OutlookTelemetryRibbon({
         onToggle={e => setExpanded(e.currentTarget.open)}
       >
         <summary>
-          <strong>Optimal Window:</strong>{' '}
+          <strong>Best night:</strong>{' '}
           {best?.score != null ? (
             <>
-              {dateParts(best.date).long} -{' '}
+              {dateParts(best.date).long} ·{' '}
               <span className={bestBand ? `telemetry-score-${bestBand}` : undefined}>
-                {best.score.toFixed(1)}/10
+                {best.score.toFixed(1)}
               </span>
             </>
           ) : '—'}
@@ -153,8 +153,8 @@ export default function OutlookTelemetryRibbon({
                     } as CSSProperties) : undefined}
                     onClick={() => setSelectedDate(n.date)}
                     aria-pressed={isSelected}
-                    title={`${dow} ${mmdd} — ${n.score != null ? n.score.toFixed(1) : 'N/A'}${isBest ? ' (best night)' : ''} · ${n.phase_name}${n.meteor_shower ? ` · ${n.meteor_shower.name} meteor shower (${n.meteor_shower.note})` : ''}${n.aurora ? ` · Aurora Kp ${n.aurora.kp_max}${n.aurora.noaa_scale ? ` (${n.aurora.noaa_scale})` : ''} — ${AURORA_TIER_LABELS[n.aurora.tier]}` : ''}`}
-                    aria-label={`${dow} ${mmdd}, score ${n.score != null ? n.score.toFixed(1) : 'unavailable'}${isBest ? ', best night' : ''}${isSelected ? ', currently selected' : ''}, ${n.phase_name} moon${n.meteor_shower ? `, ${n.meteor_shower.name} meteor shower active, ${n.meteor_shower.note}` : ''}${n.aurora ? `, aurora forecast Kp ${n.aurora.kp_max}, ${AURORA_TIER_LABELS[n.aurora.tier]}` : ''}`}
+                    title={`${dow} ${mmdd}: ${n.score != null ? n.score.toFixed(1) : 'N/A'}${isBest ? ' (best night)' : ''} · ${n.phase_name}${n.meteor_shower ? ` · ${n.meteor_shower.name} meteor shower (${n.meteor_shower.note})` : ''}${n.aurora ? ` · Aurora Kp ${n.aurora.kp_max}${n.aurora.noaa_scale ? ` (${n.aurora.noaa_scale})` : ''}, ${AURORA_TIER_LABELS[n.aurora.tier]}` : ''}`}
+                    aria-label={`${dow} ${mmdd}, score ${n.score != null ? n.score.toFixed(1) : 'unavailable'}${isBest ? ', best night' : ''}${isSelected ? ', currently selected' : ''}, ${/moon/i.test(n.phase_name) ? n.phase_name : `${n.phase_name} moon`}${n.meteor_shower ? `, ${n.meteor_shower.name} meteor shower active, ${n.meteor_shower.note}` : ''}${n.aurora ? `, aurora forecast Kp ${n.aurora.kp_max}, ${AURORA_TIER_LABELS[n.aurora.tier]}` : ''}`}
                   >
                     <span className="hm-moon">
                       <MoonPhaseIcon phaseName={n.phase_name} illuminationPct={n.illumination_pct} size={11} />
@@ -181,7 +181,6 @@ export default function OutlookTelemetryRibbon({
             {selected ? (
               <>
                 <div className="telemetry-selected-head">
-                  <span className="telemetry-preview-badge">Date Preview</span>
                   <div className="telemetry-selected-date">{dateParts(selected.date).longWithYear}</div>
                 </div>
                 <div className="meta-row">
@@ -197,10 +196,10 @@ export default function OutlookTelemetryRibbon({
                 )}
                 {sc && (
                   <div className="telemetry-mini-bars">
-                    {sc.bortle != null && <ScoreBar label="Light Pollution" value={sc.bortle} />}
-                    {sc.dark   != null && <ScoreBar label="Dark Hours"  value={sc.dark} />}
+                    {sc.bortle != null && <ScoreBar label="Light pollution" value={sc.bortle} />}
+                    {sc.dark   != null && <ScoreBar label="Dark hours"  value={sc.dark} />}
                     {selected.weather_informed && sc.weather != null && <ScoreBar label="Weather" value={sc.weather} />}
-                    {sc.moon   != null && <ScoreBar label="Lunar Conditions" value={sc.moon} />}
+                    {sc.moon   != null && <ScoreBar label="Moon" value={sc.moon} />}
                   </div>
                 )}
                 <button
@@ -209,7 +208,7 @@ export default function OutlookTelemetryRibbon({
                   disabled={isFetchingDetails}
                   onClick={() => onViewDetails(selected.date)}
                 >
-                  {isFetchingDetails ? 'Loading…' : 'Load Timeline'}
+                  {isFetchingDetails ? 'Loading…' : 'Load timeline'}
                 </button>
                 {viewDetailsError && <p className="sat-notice">{viewDetailsError}</p>}
               </>

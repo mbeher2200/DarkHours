@@ -128,7 +128,7 @@ export function LightDomePanel({ summary, imperial }: { summary: LightDomeSummar
     <div className="lightdome-panel" ref={panelRef}>
       <div className="ld-body">
       <canvas ref={canvasRef} className="ld-canvas" role="img" aria-label={aria} />
-      <div className="ld-title">Horizon Glow</div>
+      <div className="ld-title">Horizon glow</div>
       <div className="ld-caption">
         {sky_state === 'domed' && (
           <>

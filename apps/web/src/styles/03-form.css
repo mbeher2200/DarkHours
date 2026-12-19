@@ -29,12 +29,9 @@
   position: relative;
 }
 .field-label {
-  font-size: 10px;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--text-dim);
   cursor: default;
+  font-size: 12px;
 }
 .place-input-row {
   position: relative;
@@ -213,11 +210,8 @@
   min-width: 0;
 }
 .field > span {
-  font-size: 10px;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--text-dim);
+  font-size: 12px;
 }
 .field input {
   padding: 11px 12px;
@@ -269,34 +263,17 @@ input[type="number"]::-webkit-inner-spin-button {
   grid-template-columns: 1fr 1fr;
   column-gap: 20px;
   row-gap: 4px;
+  margin-top: 8px;
 }
 .scope-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  font-family: var(--mono);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
   cursor: default;
   user-select: none;
 }
-.scope-brk {
-  color: var(--accent);
-  letter-spacing: 0;
-  flex-shrink: 0;
-}
 .scope-dim {
-  opacity: 0.5;
-}
-.scope-dim .scope-brk {
-  color: var(--text-dim);
-}
-.scope-diag {
-  font-size: 9px;
+  opacity: 0.6;
 }
 /* Query-form scope disclosure: unlike report-section summaries, this one is a
    quiet inline control — strip the global details-summary chrome. */
@@ -305,11 +282,8 @@ input[type="number"]::-webkit-inner-spin-button {
   border: none;
   margin: 0;
   padding: 2px 0;
-  font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-dim);
   cursor: pointer;
   text-align: center;
@@ -317,9 +291,6 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .scope-details summary.scope-summary:hover {
   color: var(--text);
-}
-.scope-details .scope-grid {
-  margin-top: 8px;
 }
 .scope-details .scope-summary .scope-diag {
   color: var(--fair-ink);
@@ -331,9 +302,6 @@ html.red-mode .scope-details summary.scope-summary {
 }
 html.red-mode .scope-details .scope-summary .scope-diag {
   color: var(--accent);
-}
-html.red-mode .scope-brk {
-  color: rgba(255, 0, 0, 0.55);
 }
 /* ── Info popover (InfoTip in shared.tsx) ─────────────────────
    Term explainers: dotted underline marks the term; the bubble renders

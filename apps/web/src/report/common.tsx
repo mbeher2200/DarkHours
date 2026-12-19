@@ -41,7 +41,7 @@ export function MetaRow({ k, v, icon, tip, score, scoreTip }: {
   return (
     <div className="meta-row-wrap">
       <div className="meta-row">
-        <span className="meta-k">{tip ? <InfoTip tip={tip}>{k}</InfoTip> : k}:</span>
+        <span className="meta-k">{tip ? <InfoTip tip={tip}>{k}</InfoTip> : k}</span>
         <span className="meta-v" style={icon ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
           {icon}{v}
         </span>

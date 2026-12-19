@@ -8,7 +8,7 @@ import { wxAtTime } from './Targets'
 
 // ── Satellite passes ─────────────────────────────────────────────────────────
 
-export function SatellitePasses({ report, isFetching = false, cathodeSnap = false }: { report: NightReport; isFetching?: boolean; cathodeSnap?: boolean }) {
+export function SatellitePasses({ report, isFetching = false }: { report: NightReport; isFetching?: boolean }) {
   const tz = report.tz_name
   // Clouded-out passes collapse to one summary row by default — on a bad
   // night a wall of identical "Clouded out" rows is noise, not signal.
@@ -136,10 +136,10 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
       )}
 
       {display.length > 0 && (
-        <div className={`wx-table-wrap${isFetching ? ' is-recalculating' : ''}${cathodeSnap ? ' cathode-snap' : ''}`}>
+        <div className={`wx-table-wrap${isFetching ? ' is-recalculating' : ''}`}>
           {isFetching && (
             <div className="recalc-overlay" role="status" aria-live="polite">
-              RECALCULATING...<span className="recalc-cursor" aria-hidden="true">█</span>
+              Updating…
             </div>
           )}
           <table className="wx-table sat-table">
@@ -150,7 +150,7 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
                 <th colSpan={3}>Peak</th>
                 <th className="sat-set-col" colSpan={3}>Set</th>
                 <th className="sat-dur-col">Dur</th>
-                <th>Moon Sep</th>
+                <th>Moon sep</th>
                 {report.light_dome && <th>Glow</th>}
               </tr>
               <tr className="sat-subhdr">
@@ -176,8 +176,8 @@ export function SatellitePasses({ report, isFetching = false, cathodeSnap = fals
                         onClick={() => setShowBlocked(v => !v)}
                       >
                         <span className="tg-blocked-caret" aria-hidden="true">{showBlocked ? '▾' : '▸'}</span>
-                        {`Unavailable Tonight (${cloudyPasses.length})`}
-                        <span className="tg-blocked-counts">{' — '}Clouded out</span>
+                        {`Unavailable tonight (${cloudyPasses.length})`}
+                        <span className="tg-blocked-counts">{': '}clouded out</span>
                       </button>
                     </td>
                   </tr>

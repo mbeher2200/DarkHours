@@ -57,7 +57,7 @@ export function NearbyResults(
   // was attempted but couldn't reach this POI (e.g. a ferry-only crossing).
   const mapLinkNode = (p: NearbyPlace) =>
     routingActive && p.is_poi && p.drive_minutes == null ? (
-      <span className="poi-unroutable" title="No direct road access — routing avoided a ferry-only crossing">No road access</span>
+      <span className="poi-unroutable" title="No direct road access: routing avoided a ferry-only crossing">No road access</span>
     ) : (
       <a className="poi-maplink" href={dirLink(p)} target="_blank" rel="noopener noreferrer" aria-label="Directions" onClick={(e) => e.stopPropagation()}><Navigation size={12} strokeWidth={2} /></a>
     )
@@ -105,7 +105,7 @@ export function NearbyResults(
   return (
     <>
       <div className="meta-row">
-        <span className="meta-k">Origin:</span>
+        <span className="meta-k">Origin</span>
         <span className="meta-v"><span className={nearbyBortleClass(origin_bortle)}>Bortle {origin_bortle}</span>{sqmStr}  ·  {fmtRadiusDist(radius_miles, imperial)} radius</span>
       </div>
 

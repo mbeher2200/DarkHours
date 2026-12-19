@@ -19,3 +19,32 @@ export const FEATURES: [string, string][] = [
   ['Meteor Showers', 'When the next shower peaks and roughly how many meteors per hour to expect from your location.'],
   ['Hourly Weather', 'Clouds at each altitude, wind, and dew point, hour by hour for 16 days. Seeing and transparency from 7Timer for the next 3 days.'],
 ]
+
+// Homepage layout: the same entries, grouped into columns. Text comes from
+// FEATURES above by title, so this only arranges it.
+export interface FeatureGroup {
+  title: string
+  items: [string, string][]
+}
+
+const GROUP_TITLES: [string, string[]][] = [
+  ['When to go',    ['30-Night Outlook', 'Hourly Weather', 'Smoke & Haze', 'Moonlight Modeling']],
+  ['What to shoot', ['Target Windows', 'Milky Way Planner', '360° Sky Simulation', 'Meteor Showers', 'Aurora Forecast', 'Satellite Passes']],
+  ['Where to go',   ['Nearby Dark Sky', 'Sky & Horizon Glow']],
+]
+
+const byTitle = new Map(FEATURES)
+
+export const FEATURE_GROUPS: FeatureGroup[] = GROUP_TITLES.map(([title, keys]) => ({
+  title,
+  items: keys.map(k => {
+    const v = byTitle.get(k)
+    if (v === undefined) throw new Error(`FEATURE_GROUPS: no feature titled ${k}`)
+    return [k, v] as [string, string]
+  }),
+}))
+
+const grouped = FEATURE_GROUPS.flatMap(g => g.items.map(([k]) => k))
+if (grouped.length !== FEATURES.length || new Set(grouped).size !== FEATURES.length) {
+  throw new Error('FEATURE_GROUPS must place every feature exactly once')
+}

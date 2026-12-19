@@ -125,7 +125,8 @@ redefining any dark token.
 | Color | chrome is ink + `--accent`; score-band colors are reserved for data |
 | Band text | `--excellent-ink` / `--good-ink` / `--fair-ink` / `--poor-ink` for text; the plain band tokens are fills (bars, borders, canvas) |
 | Contrast | `--text-dim` 7.9:1 and band inks 5.9:1+ on `--card`; no text below 4.5:1 |
-| Type | IBM Plex Sans for prose, actions and headings; IBM Plex Mono uppercase for data keys, table headers and section headers |
+| Type | IBM Plex Sans, sentence case, for all text including labels, table headers and section headers; IBM Plex Mono for numeric values only; no text below 11px outside the Sky View chart |
+| Moon icons | New/full discs fill from `--moon-new-fill` / `--moon-full-fill`; the dark and red themes swap them so the lit disc is the bright one |
 
 ## What the web app does NOT do
 

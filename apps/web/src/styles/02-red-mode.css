@@ -115,6 +115,8 @@ html.red-mode {
   --nv-ink-hover: #aa0000;
   --nv-rgb: 255, 0, 0;
   --pop-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.9);
+  --moon-new-fill: var(--card);  /* dark surface: the lit (full) disc is the red one */
+  --moon-full-fill: currentColor;
   /* Re-tint every low-alpha wash/separator red in one place (table separators,
      row hovers, date-picker selection, etc.) — no more per-element blue leaks. */
   --tint-rgb: 255, 0, 0;
@@ -242,12 +244,12 @@ html.red-mode .night-vision-toggle.active .nv-thumb {
 .masthead h1 {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin: 0 auto 0 0;
-  font-size: 1.25rem;
+  font-size: 1.75rem;
   font-family: var(--sans);
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--text-h);
   line-height: 1.1;
 }
@@ -255,12 +257,12 @@ html.red-mode .night-vision-toggle.active .nv-thumb {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
-  width: 24px;
+  width: 34px;
 }
 .masthead-logo-cell {
-  height: 4px;
+  height: 6px;
   border-radius: 0;
 }
 
