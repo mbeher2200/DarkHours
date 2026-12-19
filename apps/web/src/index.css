@@ -68,6 +68,11 @@
      in light mode) — under red-mode this must stay pure red, never gray, so
      it gets its own red-mode override below rather than reusing --tint-rgb. */
   --dh-wash-rgb: 17, 19, 22;
+
+  /* Moon-phase icon discs (report/icons.tsx). Light page: New is ink, Full is the
+     page surface. Dark and red themes swap them so the lit disc is the bright one. */
+  --moon-new-fill: currentColor;
+  --moon-full-fill: var(--card);
 }
 
 *, *::before, *::after {

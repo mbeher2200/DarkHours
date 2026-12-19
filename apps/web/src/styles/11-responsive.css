@@ -19,7 +19,15 @@
     padding: 0 6px 12px;
   }
   .masthead h1 {
-    font-size: 1.125rem;
+    gap: 10px;
+    font-size: 1.5rem;
+  }
+  .masthead-logo {
+    width: 28px;
+    gap: 2px;
+  }
+  .masthead-logo-cell {
+    height: 5px;
   }
   .masthead-actions {
     order: 1;
@@ -43,10 +51,18 @@
   }
 }
 
+/* Homepage feature columns get too narrow to read below ~860px: stack them. */
+@media (max-width: 860px) {
+  .es-groups {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── responsive: ≤480px (phone portrait) ────────────────────────────────── */
 @media (max-width: 480px) {
-  .es-caps {
-    grid-template-columns: 1fr;
+  .es-scale-bands {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 10px;
   }
 
   /* Date Picker Mobile Compression */

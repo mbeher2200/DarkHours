@@ -19,13 +19,11 @@
 .tg-table th {
   text-align: left;
   color: var(--text-dim);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   padding: 4px 10px 6px;
   background: none;
   border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
+  font-size: 12px;
 }
 .tg-table td {
   padding: 7px 10px;
@@ -185,15 +183,9 @@
 .mw-label {
   flex-shrink: 0;
   min-width: 120px;
-  font-size: 10px;
-  font-family: var(--mono);
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--text-dim);
-}
-.mw-label::after {
-  content: ':';
+  font-size: 12px;
 }
 /* Waypoints accordion */
 .mw-waypoints-detail {
@@ -254,13 +246,10 @@ details summary.mw-waypoints-summary:hover {
   display: none !important;
 }
 .mw-dome-subtitle {
-  font-size: 10px;
-  font-family: var(--mono);
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--text-dim);
   text-align: center;
+  font-size: 12px;
 }
 .mw-dome-wrap svg {
   display: block;
@@ -339,9 +328,8 @@ html.red-mode .mw-dome-ring-label {
   background: #060913;
   border-radius: 2px 2px 0 0;
   border-bottom: 1px solid rgba(140, 160, 210, 0.14);
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
 }
 .sky-hud-item {
   display: flex;
@@ -350,19 +338,19 @@ html.red-mode .mw-dome-ring-label {
   line-height: 1.25;
 }
 .sky-hud-k {
-  font-size: 8px;
   color: rgba(170, 182, 210, 0.55);
+  font-size: 11px;
 }
 .sky-hud-v {
-  font-size: 11px;
   font-weight: 500;
   color: rgb(212, 222, 242);
   white-space: nowrap;
+  font-size: 12px;
 }
 .sky-hud-sub {
-  font-size: 8px;
   color: rgba(170, 182, 210, 0.7);
   white-space: nowrap;
+  font-size: 11px;
 }
 /* Grades, lightened for the dark ground */
 .sky-hud-excellent { color: rgb(110, 205, 170); }
@@ -636,11 +624,11 @@ html.red-mode .sky-play[aria-pressed="true"] { background: rgba(255, 0, 0, 0.12)
 }
 .sky-scrub-readout {
   font-family: var(--mono);
-  font-size: 10px;
   color: var(--text);
   min-width: 62px;
   text-align: right;
   white-space: nowrap;
+  font-size: 11px;
 }
 
 /* Cloud cover by forecast row, a thin lane above the scrubber track */
@@ -669,12 +657,9 @@ html.red-mode .sky-scrub-cloud { background: rgb(150, 0, 0); }
   gap: 6px;
   width: 100%;
   margin-top: 3px;
-  font-family: var(--mono);
-  font-size: 9px;
   font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--text-dim);
+  font-size: 12px;
 }
 .sky-site-note-dot {
   width: 6px;
@@ -702,14 +687,11 @@ html.red-mode .sky-scrub-cloud { background: rgb(150, 0, 0); }
   border-radius: 20px;
   background: transparent;
   color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 9px;
   font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   cursor: pointer;
   opacity: 0.8;
   transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+  font-size: 12px;
 }
 .sky-layer-btn.active {
   color: var(--text);
@@ -847,6 +829,9 @@ html.red-mode .cond-glow { color: rgb(160, 0, 0) !important; }
    alongside the rest of the weather-table cell styling. */
 
 .tg-moon-note        { color: var(--text-dim); font-size: 12px; }
+/* A long sky/moon note may wrap inside the Peak cell instead of widening the table. */
+.tg-table .tg-sky-inline,
+.tg-table .tg-moon-note { white-space: normal; }
 /* Fixed-width blocks so every piece aligns across rows in Best Viewing / Astro Window */
 .tg-t {
   display: inline-block;
@@ -946,13 +931,11 @@ html.red-mode .tg-blocked-toggle:hover { color: var(--text); }
 .tg-unviable-hdr td {
   background: transparent;
   color: var(--text-dim);
-  font-size: 11px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   padding: 12px 10px 4px;
   border-top: 1px dashed rgba(var(--hairline-rgb), 0.5);
   border-bottom: none;
+  font-size: 12px;
 }
 
 /* Blocker reason chip */

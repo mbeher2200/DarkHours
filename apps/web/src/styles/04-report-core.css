@@ -135,13 +135,10 @@ html.red-mode .copy-link-btn:hover {
 .report-nav-day-label {
   min-width: 46px;
   text-align: center;
-  font-family: var(--mono);
-  font-size: 10px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   white-space: nowrap;
   color: var(--text-h);
+  font-size: 13px;
 }
 /* Jump targets land just below the sticky bar, not underneath it. */
 #report-planning, #report-timeline, #report-targets, #report-satellites {
@@ -186,13 +183,10 @@ html.red-mode .report-nav-link {
   margin: 0;
 }
 .report-head .when {
-  color: var(--text-h);
-  font-family: var(--mono);
-  font-size: 11px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text);
 }
 .overall {
   display: grid;
@@ -270,14 +264,11 @@ html.red-mode .report-nav-link {
   border: 1px solid var(--line-strong);
   border-left: 2px solid var(--accent);
   border-radius: var(--radius);
-  font-family: var(--mono);
-  font-size: 11px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-h);
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
+  font-size: 13px;
 }
 .next-good-chip:hover:not(:disabled) {
   border-color: var(--accent);
@@ -347,8 +338,8 @@ html.red-mode .next-good-chip {
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  font-size: 10.5px;
   color: var(--text-dim);
+  font-size: 11px;
 }
 .ld-legend-bar {
   width: 80px;
@@ -476,10 +467,7 @@ html.red-mode .ld-legend-bar { background: #6a0000; }
 }
 .bar-label {
   color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 12px;
 }
 .bar-track {
   height: 4px;
@@ -533,11 +521,8 @@ html.red-mode .ld-legend-bar { background: #6a0000; }
   flex-shrink: 0;
   min-width: 148px;
   color: var(--text-dim);
-  font-size: 10px;
   font-weight: 500;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
 }
 .meta-v {
   flex: 1;
@@ -605,17 +590,14 @@ details summary {
   display: block;
   cursor: pointer;
   color: var(--text-h);
-  font-size: 11px;
   font-weight: 600;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   background: none;
   border-top: 1px solid var(--line);
   padding: 14px 18px 4px;
   margin: 0 -18px;
   user-select: none;
   transition: color 0.15s;
+  font-size: 14px;
 }
 details summary:hover {
   color: var(--accent);

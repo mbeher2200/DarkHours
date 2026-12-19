@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import type { SkyEvent, WeatherPoint, CurrentHaze } from '../types'
-import { formatTime, formatDayTime, fmtTempValue, tempUnitLabel, fmtWindSpeed, windUnitLabel, moonUpAt, formatAge, formatIssuedUtc } from '../format'
+import { formatTime, formatDayTime, fmtTempValue, tempUnitLabel, fmtWindSpeed, windUnitLabel, moonUpAt, formatAge } from '../format'
 import { InfoTip } from '../shared'
 import { Star } from 'lucide-react'
 import { WiIcon, TRANSP_ABBR, seeingTier, AtmosEq, SkyCover, WmoIcon, showCloudTotal } from './icons'
@@ -30,7 +30,7 @@ function SkyLinkedRow({ ts, className, subscribe, getRow, children }: {
   )
 }
 
-export function WeatherTable({ points, events = [], tz, imperial, moonrise, moonset, moonPhaseName = null, moonIlluminationPct = null, isFetching = false, cathodeSnap = false, wxSource = null, wxFetchedAt = null, currentHaze = null }: {
+export function WeatherTable({ points, events = [], tz, imperial, moonrise, moonset, moonPhaseName = null, moonIlluminationPct = null, isFetching = false, wxSource = null, wxFetchedAt = null, currentHaze = null }: {
   points: WeatherPoint[]
   events?: SkyEvent[]
   tz: string
@@ -40,7 +40,6 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
   moonPhaseName?: string | null
   moonIlluminationPct?: number | null
   isFetching?: boolean
-  cathodeSnap?: boolean
   wxSource?: string | null
   wxFetchedAt?: string | null
   currentHaze?: CurrentHaze | null
@@ -185,15 +184,15 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
   return (
     <details id="report-timeline" className="wx-details" open>
       <summary>
-        Night Timeline
+        Night timeline
         {sunsetTs !== -Infinity && sunriseTs !== Infinity &&
           `: ${formatDayTime(new Date(sunsetTs).toISOString(), tz)} → ${formatDayTime(new Date(sunriseTs).toISOString(), tz)}`}
         {wxBrief && <span className="sum-brief"> · {wxBrief}</span>}
       </summary>
-      <div className={`wx-table-wrap${isFetching ? ' is-recalculating' : ''}${cathodeSnap ? ' cathode-snap' : ''}`}>
+      <div className={`wx-table-wrap${isFetching ? ' is-recalculating' : ''}`}>
         {isFetching && (
           <div className="recalc-overlay" role="status" aria-live="polite">
-            RECALCULATING...<span className="recalc-cursor" aria-hidden="true">█</span>
+            Updating…
           </div>
         )}
         <table className="wx-table">
@@ -203,18 +202,18 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                 <th>Time</th>
                 <th className="wx-cloud-col wx-cloud-hdr">
                   <InfoTip tip={<>Cloud cover by altitude: high, mid, low.</>}>
-                    Sky Cover at<br />Alt. ({imperial ? 'Feet' : 'Meters'})
+                    Clouds by<br />altitude ({imperial ? 'ft' : 'm'})
                   </InfoTip>
                 </th>
                 {hasAtmos  && (
                   <th className="wx-atmos-col wx-atmos-hdr">
                     <InfoTip tip={<>C = clarity (transparency), S = seeing. More bars is better.</>}>
-                      Clarity /<br />Seeing
+                      Clarity /<br />seeing
                     </InfoTip>
                   </th>
                 )}
-                {(hasTemp || hasDew) && <th className="wx-temp-col wx-temp-hdr">TEMP/<br />DEW PT ({tempUnitLabel(imperial)})</th>}
-                <th className="wx-wind-col">Wind<br />/Gust({windUnitLabel(imperial)})</th>
+                {(hasTemp || hasDew) && <th className="wx-temp-col wx-temp-hdr">Temp /<br />dew pt ({tempUnitLabel(imperial)})</th>}
+                <th className="wx-wind-col">Wind /<br />gust ({windUnitLabel(imperial)})</th>
               </tr>
             </thead>
           )}
@@ -226,7 +225,7 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                     <td className="wx-time wx-now-time">{formatTime(new Date(row.ts).toISOString(), tz)}</td>
                     <td colSpan={hasWx ? totalCols - 1 : 1} className="wx-now-content">
                       <span className="wx-now-inner">
-                        ▶ Now
+                        Now
                         {currentHaze?.hazy && (
                           <InfoTip tip={<>Nearby air quality station shows haze the forecast may have missed.</>}>
                             <span className="wx-cond-word"> · Haze (live)</span>
@@ -256,14 +255,14 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                 const astroShadeCls = inDarkWindow ? (moonUpAtTs(row.ts) ? 'wx-row-astro-lit' : 'wx-row-astro') : ''
 
                 const dividerText = isAstro
-                  ? (l.includes('begins') ? 'ASTRO DARK BEGINS' : 'ASTRO DARK ENDS')
+                  ? (l.includes('begins') ? 'Astro dark begins' : 'Astro dark ends')
                   : isSunset
-                  ? (moonStateAtSunset === 'above' ? 'SUNSET - MOON UP' : moonStateAtSunset === 'below' ? 'SUNSET - MOON DOWN' : 'SUNSET')
+                  ? (moonStateAtSunset === 'above' ? 'Sunset, moon up' : moonStateAtSunset === 'below' ? 'Sunset, moon down' : 'Sunset')
                   : isSunrise
-                  ? 'SUNRISE'
+                  ? 'Sunrise'
                   : isMoonrise
-                  ? 'MOONRISE'
-                  : 'MOONSET'
+                  ? 'Moonrise'
+                  : 'Moonset'
 
                 return (
                   <tr key={`ev-${i}`} className={`wx-ev-row${cls ? ` ${cls}` : ''}${astroShadeCls ? ` ${astroShadeCls}` : ''}`}>
@@ -296,7 +295,7 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
                     {canJump ? (
                       <button type="button" className="wx-time-btn"
                         onClick={() => skyStore!.requestJump(row.ts)}
-                        title="Show this hour in the 360° Sky View">
+                        title="Show this hour in the 360° sky view">
                         {formatTime(p.time, tz)}
                       </button>
                     ) : formatTime(p.time, tz)}
@@ -381,8 +380,8 @@ export function WeatherTable({ points, events = [], tz, imperial, moonrise, moon
   )
 }
 
-// Dense, monospace "instrument readout" footer for the Night Timeline table — shows
-// which weather source served this forecast and how fresh the data is. The WAQI
+// One-line footer for the Night Timeline table: which weather source served this
+// forecast and how fresh the data is. The WAQI
 // item only appears when the live Haze badge is actually showing (see the "Now"
 // row above) — that's the one case this report actually displays WAQI's data to
 // the user, and their terms require attribution wherever it's shown.
@@ -392,16 +391,9 @@ export function WxProvenanceBadge({ source, fetchedAt, currentHaze = null }: {
   if (!source) return null
   return (
     <div className="wx-provenance">
-      <span className="wx-prov-item">SOURCE: {source.toUpperCase()}</span>
-      <span className="wx-prov-sep">·</span>
-      <span className="wx-prov-item">ISSUED: {formatIssuedUtc(fetchedAt)}</span>
-      <span className="wx-prov-sep">·</span>
-      <span className="wx-prov-item">UPDATED: {formatAge(fetchedAt)}</span>
+      <span className="wx-prov-item">Forecast from {source}, updated {formatAge(fetchedAt)}.</span>
       {currentHaze?.hazy && (
-        <>
-          <span className="wx-prov-sep">·</span>
-          <span className="wx-prov-item">LIVE HAZE: WORLD AIR QUALITY INDEX PROJECT (WAQI.INFO)</span>
-        </>
+        <span className="wx-prov-item">Live haze from the World Air Quality Index Project (waqi.info).</span>
       )}
     </div>
   )

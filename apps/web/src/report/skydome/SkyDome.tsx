@@ -154,7 +154,7 @@ function createTickStore(): TickStore {
 }
 
 type Q = 'excellent' | 'good' | 'fair' | 'poor'
-const TIER_Q: Record<string, Q> = { Optimal: 'excellent', Good: 'good', Fair: 'fair', Poor: 'poor' }
+const TIER_Q: Record<string, Q> = { Excellent: 'excellent', Good: 'good', Fair: 'fair', Poor: 'poor' }
 
 /**
  * Conditions panel above the dome: the forecast row the dome uses, plus the

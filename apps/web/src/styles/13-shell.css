@@ -135,11 +135,8 @@
   gap: 14px;
 }
 .report-skeleton-text {
-  font-family: var(--mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--text-dim);
+  font-size: 13px;
 }
 .skel {
   display: block;

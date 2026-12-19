@@ -181,7 +181,7 @@ export function MilkyWayAbsent({ report: r, waypoints = [] }: { report: NightRep
     <div className="mw-card">
       <p className="mw-absent-reason">{reason}</p>
       {visibleBand && <p className="mw-absent-reason">Visible band: {visibleBand}</p>}
-      <div className="mw-group-title">360° Sky View</div>
+      <div className="mw-group-title">360° sky view</div>
       <div className="mw-mid-section">
         <div className="mw-dome-container">
           <SkyDome summary={r.mw_summary} report={r} />
@@ -268,13 +268,13 @@ export function MilkyWayCard({ summary, waypoints, report }: {
         <div className="meta-row">
           <span className="meta-k">{bestLabel}</span>
           <span className="meta-v">
-            {formatTime(bestTime, tz)} — core @ {fmtPos(s.core_peak_alt_deg, s.core_peak_az_deg)}
+            {formatTime(bestTime, tz)}, core at {fmtPos(s.core_peak_alt_deg, s.core_peak_az_deg)}
           </span>
         </div>
       </div>
 
       {/* New Title Centered Above Both */}
-      <div className="mw-group-title">360° Sky View</div>
+      <div className="mw-group-title">360° sky view</div>
 
       {/* 3 & 4: Skydome (Left) and Notes (Right) */}
       <div className="mw-mid-section">

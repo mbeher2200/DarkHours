@@ -262,34 +262,18 @@ export default function ReportCard({
     onShiftDay?.(delta)
   }
   const dayShiftDisabled = busy || isFetchingDetails
-  const prevReportRef = useRef(report)
-  const [cathodeSnap, setCathodeSnap] = useState(false)
-  const snapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    if (prevReportRef.current !== report) {
-      prevReportRef.current = report
-      if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current)
-      setCathodeSnap(true)
-      snapTimeoutRef.current = setTimeout(() => {
-        setCathodeSnap(false)
-        snapTimeoutRef.current = null
-      }, 50)
-    }
-    return () => { if (snapTimeoutRef.current) clearTimeout(snapTimeoutRef.current) }
-  }, [report])
 
   const r   = report
   const tz  = r.tz_name
   const lp  = r.light_pollution
   const lps = lpString(lp)
   const shortLps = lp?.bortle_class != null
-    ? [`Bortle ${lp.bortle_class}`, lp.bortle_desc ?? null].filter(Boolean).join('  ·  ')
+    ? [`Bortle ${lp.bortle_class}`, lp.sqm != null ? `SQM ${lp.sqm.toFixed(2)}` : null, lp.bortle_desc ?? null].filter(Boolean).join('  ·  ')
     : lps
   const tzZ = r.sunset ? tzAbbr(tz) : tz
 
   const specialTags = []
-  if (r.moon_special) specialTags.push(`*** ${r.moon_special.charAt(0).toUpperCase() + r.moon_special.slice(1)} ***`)
+  if (r.moon_special) specialTags.push(r.moon_special.charAt(0).toUpperCase() + r.moon_special.slice(1))
   for (const e of r.moon_eclipses ?? []) {
     const kind = e.kind.charAt(0).toUpperCase() + e.kind.slice(1)
     const mag  = (e.kind === 'partial' || e.kind === 'total')
@@ -442,7 +426,7 @@ export default function ReportCard({
   const navSections: [string, string][] = [
     ['report-planning', 'Planning'],
     ...(hasTimeline ? [['report-timeline', 'Timeline'] as [string, string]] : []),
-    ...(showTargets ? [['report-targets', 'Sky Features'] as [string, string]] : []),
+    ...(showTargets ? [['report-targets', 'Sky features'] as [string, string]] : []),
     ...(showSatellites ? [['report-satellites', 'Satellites'] as [string, string]] : []),
   ]
   function jumpTo(id: string) {
@@ -482,8 +466,9 @@ export default function ReportCard({
             </a>
           </h2>
           <p className="place-sub">
-            {placeSecondary && <>{placeSecondary}  ·  </>}
-            <span className="report-head-coords">({r.lat.toFixed(4)}°, {r.lon.toFixed(4)}°)</span>
+            {placeSecondary}
+            {/* Separator lives inside the coords span so it hides with them on phones. */}
+            <span className="report-head-coords">{placeSecondary && '  ·  '}({r.lat.toFixed(4)}°, {r.lon.toFixed(4)}°)</span>
           </p>
           <p className="when">
             {formattedDate}  ·  {tzTitle(tz)}
@@ -496,7 +481,7 @@ export default function ReportCard({
             onClick={copyLink}
             title="Copy a shareable link to this report"
           >
-            {copied ? 'Copied ✓' : 'Copy Link'}
+            {copied ? 'Copied ✓' : 'Copy link'}
           </button>
           {onToggleUnits && (
             <div className="units-toggle" role="group" aria-label="Unit system">
@@ -550,7 +535,7 @@ export default function ReportCard({
             <div className="overall-label">{scoreLabel(r.score)}</div>
           </div>
           <div className="overall-sub">
-            <InfoTip tip={<>Weather 40%, Lunar 25%, Dark Hours 25%, Dark Sky 10%. One bad factor drags it down, and weather under 4 caps it.</>}>
+            <InfoTip tip={<>Weather 40%, moon 25%, dark hours 25%, light pollution 10%. One bad factor drags it down, and weather under 4 caps it.</>}>
               0–10 composite score
             </InfoTip>
           </div>
@@ -576,7 +561,7 @@ export default function ReportCard({
           <div className="meta">
         {shortLps && (
           <MetaRow
-            k="Light Pollution"
+            k="Light pollution"
             v={shortLps}
             tip={<>Bortle: 1 darkest, 9 city. SQM: higher is darker.</>}
             score={r.score_components.bortle}
@@ -584,9 +569,9 @@ export default function ReportCard({
         )}
 
         <MetaRow
-          k="Dark Hours"
+          k="Dark hours"
           v={darkStrCard}
-          tip={<>Hours of full darkness with no moon and under 50% cloud. The bar ignores clouds.</>}
+          tip={<>Hours of full darkness with no moon and under 50% cloud.</>}
           score={r.score_components.dark}
         />
         {showWeather && r.weather_score != null && (
@@ -599,7 +584,7 @@ export default function ReportCard({
         {showWeather && r.wx_pending && <MetaRow k="Weather" v="Pending  (beyond the ~16-day forecast horizon)" />}
         {showWeather && r.wx_no_data && <MetaRow k="Weather" v="No data  (not covered for this location/date)" />}
         {showWeather && r.wx_error && !(r.weather_points?.length) && <MetaRow k="Weather" v="Temporarily unavailable: weather providers are down" />}
-        <MetaRow k="Lunar Conditions" v={moonStrCard}
+        <MetaRow k="Moon" v={moonStrCard}
           icon={<MoonPhaseSvg phaseName={r.phase_name} illuminationPct={r.illumination_pct} size={20} />}
           score={r.score_components.moon}
         />
@@ -611,10 +596,10 @@ export default function ReportCard({
 
 
         <details id="report-planning" className="planning-tools-section" open>
-        <summary>Planning Tools{planningBrief && <span className="sum-brief"> · {planningBrief}</span>}</summary>
+        <summary>Planning{planningBrief && <span className="sum-brief"> · {planningBrief}</span>}</summary>
         <div className="planning-tools-body">
           <div className="planning-tool">
-            <h4 className="planning-tool-title">Nearby Dark Sky</h4>
+            <h4 className="planning-tool-title">Nearby dark sky</h4>
             <div className="nearby-body">
               {(nearbyState.phase === 'done' || nearbyState.phase === 'error') && (
                 <button
@@ -639,7 +624,7 @@ export default function ReportCard({
                     />
                     <span className="nearby-radius-value">{fmtRadiusDist(draftRadius, imperial)}</span>
                   </div>
-                  <button className="submit nearby-search-btn" onClick={() => handleFindNearby(draftRadius)}>Search Nearby</button>
+                  <button className="submit nearby-search-btn" onClick={() => handleFindNearby(draftRadius)}>Search nearby</button>
                 </div>
               )}
               {nearbyState.phase === 'loading' && (
@@ -657,7 +642,7 @@ export default function ReportCard({
           <div className="iconic-section-divider" />
 
           <div className="planning-tool">
-            <h4 className="planning-tool-title">{outlookDays} Day Outlook View</h4>
+            <h4 className="planning-tool-title">{outlookDays}-night outlook</h4>
             <div className="nearby-body">
               <CalendarRangePicker state={calendarState} anchor={calendarAnchor} onApply={handleFindCalendar} />
               {calendarState.phase === 'error' && (
@@ -689,7 +674,6 @@ export default function ReportCard({
           moonPhaseName={r.phase_name}
           moonIlluminationPct={r.illumination_pct}
           isFetching={isFetchingDetails}
-          cathodeSnap={cathodeSnap}
           wxSource={showWeather ? r.wx_source : null}
           wxFetchedAt={showWeather ? r.wx_fetched_at : null}
           currentHaze={showWeather ? r.current_haze : null}
@@ -737,7 +721,7 @@ export default function ReportCard({
         return (
         <details id="report-targets" className="targets" open>
           <summary>
-            Prominent Sky Features{targetsBrief && <span className="sum-brief"> · {targetsBrief}</span>}
+            Sky features{targetsBrief && <span className="sum-brief"> · {targetsBrief}</span>}
           </summary>
           {!hasAnything
             ? <p className="sat-notice" style={{ paddingTop: 10 }}>No prime targets for this night.</p>
@@ -759,7 +743,7 @@ export default function ReportCard({
                 {showerTargets.length > 0 && (
                   <div className="ms-section">
                     <div className="mw-section-label">
-                      Meteor Shower{showerTargets.length > 1 ? 's' : ''}
+                      Meteor shower{showerTargets.length > 1 ? 's' : ''}
                     </div>
                     <div className="ms-cards">
                       {showerTargets.map(t => (
@@ -777,7 +761,7 @@ export default function ReportCard({
                   <>
                     <div className="iconic-section-divider" />
                     <div className="mw-section-label iconic-targets-label">
-                      Deep Sky Objects{primeDSOs.some(t => t.type === 'planet') ? ' & Planets' : ''}
+                      Deep-sky objects{primeDSOs.some(t => t.type === 'planet') ? ' & planets' : ''}
                     </div>
                   </>
                 )}
@@ -797,9 +781,9 @@ export default function ReportCard({
         // Deliberately collapsed by default — reference material, not verdict.
         // The .sum-brief keeps the takeaway visible without expanding.
         <details id="report-satellites" className="sat-section">
-          <summary>Satellite Passes{satBrief && <span className="sum-brief"> · {satBrief}</span>}</summary>
+          <summary>Satellite passes{satBrief && <span className="sum-brief"> · {satBrief}</span>}</summary>
           <div className="sat-body">
-            <SatellitePasses report={r} isFetching={isFetchingDetails} cathodeSnap={cathodeSnap} />
+            <SatellitePasses report={r} isFetching={isFetchingDetails} />
           </div>
         </details>
       )}

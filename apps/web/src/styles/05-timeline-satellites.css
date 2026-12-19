@@ -66,10 +66,10 @@
   z-index: 1;
 }
 .sat-table .sat-subhdr th {
-  font-size: 10px;
   padding-top: 0;
   padding-bottom: 4px;
   border-bottom: none;
+  font-size: 11px;
 }
 .sat-footnotes {
   font-size: 12px;

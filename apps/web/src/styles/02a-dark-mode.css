@@ -41,6 +41,8 @@ html.dark-mode {
   --ev-astro: oklch(0.65 0.13 272);
   --astro-mix: 24%;
   --astro-lit-mix: 12%;
+  --moon-new-fill: var(--card);
+  --moon-full-fill: currentColor;
 }
 @media (prefers-color-scheme: dark) {
   html:not(.light-mode) {
@@ -77,5 +79,7 @@ html.dark-mode {
     --ev-astro: oklch(0.65 0.13 272);
     --astro-mix: 24%;
     --astro-lit-mix: 12%;
+    --moon-new-fill: var(--card);
+    --moon-full-fill: currentColor;
   }
 }
