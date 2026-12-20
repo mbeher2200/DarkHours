@@ -8,6 +8,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="canonical" href="https://darkhours.app/privacy.html" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAFAF8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#181818" />
+    <script src="/page-theme.js"></script>
     <meta name="description" content="How DarkHours collects and uses data: no accounts, no tracking cookies, and privacy-friendly analytics." />
     <title>Privacy — DarkHours</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,18 +18,57 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Privacy-friendly analytics by Plausible -->
     <script async src="https://plausible.io/js/pa-dNdadDzL5KmlgdiqqJYJx.js"></script>
+    <!-- Tokens and masthead mirror src/index.css, styles/02a-dark-mode.css,
+         styles/02-red-mode.css and styles/13-shell.css. -->
     <style>
       :root {
+        color-scheme: light;
         --bg: #FAFAF8;
         --card: #FAFAF8;
-        --line: rgba(24, 26, 32, 0.12);
+        --hairline-rgb: 24, 26, 32;
+        --line: rgba(var(--hairline-rgb), 0.12);
         --text-h: #15171C;
         --text: #2C2F36;
         --text-dim: #4A4D55;
         --accent: #23488A;
+        --radius: 2px;
         --sans: 'IBM Plex Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
       }
-      * { box-sizing: border-box; }
+      html.dark-mode {
+        color-scheme: dark;
+        --bg: #181818;
+        --card: #181818;
+        --hairline-rgb: 232, 232, 232;
+        --text-h: #EEEEEE;
+        --text: #CDCDCD;
+        --text-dim: #A8A8A8;
+        --accent: #89A9E8;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not(.light-mode) {
+          color-scheme: dark;
+          --bg: #181818;
+          --card: #181818;
+          --hairline-rgb: 232, 232, 232;
+          --text-h: #EEEEEE;
+          --text: #CDCDCD;
+          --text-dim: #A8A8A8;
+          --accent: #89A9E8;
+        }
+      }
+      /* Night vision: strictly #RR0000, same values as the app. */
+      html.red-mode {
+        color-scheme: dark;
+        --bg: #000000;
+        --card: #150000;
+        --hairline-rgb: 255, 0, 0;
+        --text-h: #e00000;
+        --text: #c20000;
+        --text-dim: #850000;
+        --accent: #d10000;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
       body {
         margin: 0;
         min-height: 100svh;
@@ -34,25 +76,33 @@
         letter-spacing: 0.01em;
         font: 1rem/1.6 var(--sans);
         color: var(--text);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
       .app {
         width: 100%;
         max-width: clamp(300px, 95vw, 720px);
         margin: 0 auto;
-        padding: 20px 20px 64px;
+        padding: 20px 20px max(64px, calc(64px + env(safe-area-inset-bottom)));
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
       }
+
       .masthead {
+        display: flex;
+        align-items: center;
+        gap: 24px;
         padding-bottom: 14px;
         border-bottom: 1px solid var(--line);
-        margin-bottom: 20px;
       }
-      .masthead a {
+      .masthead-brand {
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        font-size: 1.25rem;
-        font-weight: 600;
-        letter-spacing: -0.015em;
+        gap: 12px;
+        margin-right: auto;
+        font: 600 1.75rem/1.1 var(--sans);
+        letter-spacing: -0.02em;
         color: var(--text-h);
         text-decoration: none;
       }
@@ -60,40 +110,87 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        gap: 2px;
-        width: 24px;
+        gap: 3px;
+        flex-shrink: 0;
+        width: 34px;
       }
-      .masthead-logo-cell { height: 4px; }
+      .masthead-logo-cell { height: 6px; }
+      .masthead-logo-cell:nth-child(1) { background: #C85656; width: 58%; }
+      .masthead-logo-cell:nth-child(2) { background: #D99B41; width: 83%; }
+      .masthead-logo-cell:nth-child(3) { background: #3A8772; width: 42%; }
+      .masthead-logo-cell:nth-child(4) { background: #5BC0DE; width: 100%; }
+      html.red-mode .masthead-logo-cell:nth-child(1) { background: transparent; box-shadow: inset 0 0 0 1.5px #FF0000; }
+      html.red-mode .masthead-logo-cell:nth-child(2) { background: rgba(255, 0, 0, 0.4); }
+      html.red-mode .masthead-logo-cell:nth-child(3) { background: rgba(255, 0, 0, 0.7); }
+      html.red-mode .masthead-logo-cell:nth-child(4) { background: #FF0000; }
+      .masthead-nav {
+        display: flex;
+        gap: 20px;
+        font: 500 13px var(--sans);
+        letter-spacing: 0;
+      }
+      .masthead-nav a {
+        color: var(--text-dim);
+        text-decoration: none;
+        transition: color 0.15s;
+      }
+      .masthead-nav a:hover { color: var(--text-h); }
+
       .card {
         background: var(--card);
         border: 1px solid var(--line);
-        border-radius: 2px;
+        border-radius: var(--radius);
         padding: 24px;
       }
-      h1 { margin: 0 0 16px; font-size: 1.25rem; color: var(--text-h); }
-      p { margin: 0 0 14px; color: var(--text); }
+      h1 { margin: 0 0 16px; font-size: 1.25rem; font-weight: 600; color: var(--text-h); }
+      p { margin: 0 0 14px; }
       p:last-child { margin-bottom: 0; }
-      a { color: var(--accent); }
-      .back {
-        margin-top: 24px;
-        font-size: 13px;
+      a:link, a:visited { color: var(--accent); }
+      .masthead a:link, .masthead a:visited { color: inherit; }
+      .masthead-nav a:link, .masthead-nav a:visited { color: var(--text-dim); }
+      .masthead-nav a:hover { color: var(--text-h); }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
-      .back a { color: var(--text-dim); text-decoration: none; }
-      .back a:hover { color: var(--text-h); }
+
+      @media (max-width: 640px) {
+        .app {
+          padding: 12px 4px max(48px, calc(48px + env(safe-area-inset-bottom)));
+        }
+        .masthead {
+          flex-wrap: wrap;
+          gap: 10px 16px;
+          padding: 0 6px 12px;
+        }
+        .masthead-brand {
+          gap: 10px;
+          font-size: 1.5rem;
+        }
+        .masthead-logo { width: 28px; gap: 2px; }
+        .masthead-logo-cell { height: 5px; }
+        .masthead-nav { flex-basis: 100%; }
+        .card { padding: 16px 12px; }
+      }
     </style>
   </head>
   <body>
     <div class="app">
       <header class="masthead">
-        <a href="/">
+        <a class="masthead-brand" href="/">
           <span class="masthead-logo" aria-hidden="true">
-            <span class="masthead-logo-cell" style="background:#C85656; width:14px"></span>
-            <span class="masthead-logo-cell" style="background:#D99B41; width:20px"></span>
-            <span class="masthead-logo-cell" style="background:#3A8772; width:10px"></span>
-            <span class="masthead-logo-cell" style="background:#5BC0DE; width:24px"></span>
+            <span class="masthead-logo-cell"></span>
+            <span class="masthead-logo-cell"></span>
+            <span class="masthead-logo-cell"></span>
+            <span class="masthead-logo-cell"></span>
           </span>
           DarkHours
         </a>
+        <nav class="masthead-nav" aria-label="DarkHours sites">
+          <a href="/">App</a>
+          <a href="/blog/">Blog</a>
+          <a href="/dark-sky/">Dark Sky Guides</a>
+        </nav>
       </header>
 
       <main class="card">
@@ -125,11 +222,9 @@
         </p>
 
         <p>
-          Questions? Reach out via <a href="https://github.com/mbeher2200/DarkHours">GitHub</a>.
+          For questions please reach out via <a href="https://github.com/mbeher2200/DarkHours">GitHub</a>.
         </p>
       </main>
-
-      <p class="back"><a href="/">&larr; Back to DarkHours</a></p>
     </div>
   </body>
 </html>
