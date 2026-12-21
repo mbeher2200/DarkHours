@@ -1421,6 +1421,7 @@ def _extract_dark_sky_candidates(
         poi_candidates = _extract_poi_candidates(
             poi_index, dark_mask, bortle_arr, sqm_arr,
             min_lat, max_lat, min_lon, max_lon, origin_lat, origin_lon,
+            lat_grid=lat_grid, lon_grid=lon_grid,
         )
         if poi_candidates:
             return poi_candidates
@@ -2122,12 +2123,15 @@ def _extract_poi_candidates(
     max_lon: float,
     origin_lat: float,
     origin_lon: float,
+    lat_grid: "np.ndarray | None" = None,
+    lon_grid: "np.ndarray | None" = None,
 ) -> list:
     """Return candidate dicts for POIs that fall on a dark pixel (is_poi=True).
 
     Pure numpy + the in-memory index (no I/O). Bbox-prefilters the index to the search
-    window, projects each surviving POI to its raster pixel (the inverse of the
-    lat/lon linspace grids used to build dark_mask), and keeps those whose pixel is dark.
+    window, finds the raster pixel each surviving POI is in, and keeps those whose pixel is
+    dark. lat_grid/lon_grid are the pixel centers from _window_pixel_grid; without them the
+    window's own bounds are used, which can be off by a pixel.
     The POI's *true* coordinate is the destination; bortle/sqm are sampled at the pixel.
     """
     import numpy as np
@@ -2143,14 +2147,18 @@ def _extract_poi_candidates(
     if idx.size == 0:
         return []
 
-    # Invert the grids: lat_vals = linspace(max_lat, min_lat, rows) (row 0 = max_lat),
-    # lon_vals = linspace(min_lon, max_lon, cols) (col 0 = min_lon).
-    plat = lats[idx]
-    plon = lons[idx]
-    if max_lat == min_lat or max_lon == min_lon:
+    # Centers of the first and last row and column. Evenly spaced, so the nearest center to a
+    # POI is the pixel it is in.
+    plat = lats[idx].astype(np.float64)
+    plon = lons[idx].astype(np.float64)
+    top, bottom, left, right = max_lat, min_lat, min_lon, max_lon
+    if lat_grid is not None and lon_grid is not None:
+        top, bottom = float(lat_grid[0, 0]), float(lat_grid[-1, 0])
+        left, right = float(lon_grid[0, 0]), float(lon_grid[0, -1])
+    if top == bottom or left == right:
         return []
-    r = np.rint((max_lat - plat) / (max_lat - min_lat) * (rows - 1)).astype(np.int64)
-    c = np.rint((plon - min_lon) / (max_lon - min_lon) * (cols - 1)).astype(np.int64)
+    r = np.rint((top - plat) / (top - bottom) * (rows - 1)).astype(np.int64)
+    c = np.rint((plon - left) / (right - left) * (cols - 1)).astype(np.int64)
     np.clip(r, 0, rows - 1, out=r)
     np.clip(c, 0, cols - 1, out=c)
 

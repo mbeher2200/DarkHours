@@ -89,6 +89,29 @@ def _names(result):
     return [c["name"] for c in result["results"]]
 
 
+@pytest.mark.parametrize("half_height,half_width", [(0.2, 0.25), (0.3001, 0.4007), (1.9, 2.6)])
+def test_place_is_read_from_the_pixel_it_is_in(half_height, half_width):
+    """Window bounds rarely line up with pixels; that must not shift which one is read."""
+    lat0, lon0 = ORIGIN[0] + 0.0013, ORIGIN[1] - 0.0009
+    top, left = lat0 + half_height, lon0 - half_width
+    rows, cols = round(2 * half_height / RES), round(2 * half_width / RES)
+    row0, col0 = round((75.0 - top) / RES), round((left + 180.0) / RES)
+    lat_grid, lon_grid = np.meshgrid(75.0 - (row0 + np.arange(rows) + 0.5) * RES,
+                                     -180.0 + (col0 + np.arange(cols) + 0.5) * RES, indexing="ij")
+    pixel_id = np.add.outer((row0 + np.arange(rows)) * 1e6, col0 + np.arange(cols))
+    rng = np.random.default_rng(0)
+    pois = [(lat0 + dy * half_height * 0.98, lon0 + dx * half_width * 0.98, f"Place {i}", "viewpoint")
+            for i, (dy, dx) in enumerate(rng.uniform(-1, 1, (300, 2)))]
+    found = ds._extract_poi_candidates(
+        _poi_index(*pois), np.ones((rows, cols), bool), np.full((rows, cols), 3), pixel_id,
+        lat0 - half_height, top, left, lon0 + half_width, lat0, lon0,
+        lat_grid=lat_grid, lon_grid=lon_grid)
+    assert len(found) == 300
+    for place in found:
+        row, col = math.floor((75.0 - place["lat"]) / RES), math.floor((place["lon"] + 180.0) / RES)
+        assert place["sqm"] == row * 1e6 + col
+
+
 def test_dark_poi_wins_and_bortle_4_is_not_added(search):
     result = search(DARK_CAMP, OVERLOOK)
     assert _names(result) == ["Dark Camp"]
