@@ -857,11 +857,20 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     return mins, miles, warnings, tail_miles
 
 
+def _drive_to(c: dict) -> "tuple[float, float]":
+    """Where a route to this result ends: its parking spot, or the place itself."""
+    if c.get("park_lat") is not None and c.get("park_lon") is not None:
+        return c["park_lat"], c["park_lon"]
+    return c["lat"], c["lon"]
+
+
 def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> None:
     """Annotate each cluster dict with drive_minutes (int | None) via AWS Location GeoRoutes.
 
     AWS-backend only. Mutates in-place. Silently sets None on any API failure so the
     caller always has the field, just without a value.
+
+    Routes to the place's parking spot when the index has one (see _drive_to).
 
     Per-leg cached (origin→destination, rounded): repeat searches within 24 h skip
     the routing call entirely; only cache-missing legs are sent to AWS, in parallel
@@ -872,7 +881,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
     Annotates drive_minutes (int | None), drive_miles (road distance, int | None),
     warnings (list[str]): non-fatal avoidance violations (currently just dirt roads), and
     tail_miles (float | None): set when the route's actual arrival point is more than
-    _TAIL_GAP_MILES from the requested destination (e.g. an island with no road) — the
+    _TAIL_GAP_MILES from where we asked to drive (e.g. an island with no road) — the
     drive_minutes/drive_miles up to that point are still real, but the last tail_miles
     isn't drivable. A ferry-only route is treated the same as "no route"
     (drive_minutes=drive_miles=None) since it isn't actually driveable.
@@ -894,7 +903,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
             c["warnings"] = []
             c["tail_miles"] = None
             continue
-        cached = cache.get(_drive_cache_key(origin_lat, origin_lon, c["lat"], c["lon"]))
+        cached = cache.get(_drive_cache_key(origin_lat, origin_lon, *_drive_to(c)))
         if cached is not None:
             if cached == _DRIVE_NO_ROUTE:
                 c["drive_minutes"], c["drive_miles"], c["warnings"], c["tail_miles"] = None, None, [], None
@@ -930,7 +939,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
     workers = min(_GEOCODE_MAX_WORKERS, len(misses))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futures = {ex.submit(_aws_route_one, client, origin_lat, origin_lon,
-                              c["lat"], c["lon"]): c for c in misses}
+                              *_drive_to(c)): c for c in misses}
         for fut in futures:
             c = futures[fut]
             try:
@@ -944,7 +953,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
                 continue
             c["drive_minutes"], c["drive_miles"] = mins, miles
             c["warnings"], c["tail_miles"] = warnings, tail_miles
-            cache.set(_drive_cache_key(origin_lat, origin_lon, c["lat"], c["lon"]),
+            cache.set(_drive_cache_key(origin_lat, origin_lon, *_drive_to(c)),
                       {"m": mins, "mi": miles, "w": warnings, "t": tail_miles}
                       if mins is not None else _DRIVE_NO_ROUTE,
                       ttl_seconds=_DRIVE_CACHE_TTL)
@@ -2041,15 +2050,18 @@ class _PoiIndex:
     raster mask rather than binary-searching cells. Read from a compressed .npz with
     numpy only. See scripts/osm_poi_builder.py and docs/OSM_POI_INDEX.md."""
 
-    __slots__ = ("cells", "lats", "lons", "name_codes", "names", "poi_types")
+    __slots__ = ("cells", "lats", "lons", "name_codes", "names", "poi_types", "stops")
 
-    def __init__(self, cells, lats, lons, name_codes, names, poi_types):
+    def __init__(self, cells, lats, lons, name_codes, names, poi_types, stops=None):
         self.cells = cells              # np.ndarray[uint64], ascending (build-time dedup key)
         self.lats = lats                # np.ndarray[float32], the routable POI latitude
         self.lons = lons                # np.ndarray[float32], the routable POI longitude
         self.name_codes = name_codes    # np.ndarray[uint32], index into names, aligned
         self.names = names              # list[str], unique names (dictionary values)
         self.poi_types = poi_types      # np.ndarray[uint8], index into _POI_TYPE_LABELS
+        # (n, 3) float32: where to park (lat, lon; NaN = drive to the POI itself) and the walk
+        # from there in miles. None when the index file predates parking data.
+        self.stops = stops
 
 
 def _load_poi_h3_index() -> "_PoiIndex | None":
@@ -2084,8 +2096,10 @@ def _load_poi_h3_index() -> "_PoiIndex | None":
             name_codes = npz["name_codes"].astype(np.uint32, copy=False)
             poi_types  = npz["poi_types"].astype(np.uint8, copy=False)
             names_blob = npz["names_blob"].tobytes()
+            stops = (np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"]])
+                     if "stop_lats" in npz.files else None)
         names = names_blob.decode("utf-8").split("\x00") if names_blob else []
-        _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types)
+        _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types, stops)
         log.debug("OSM POI index loaded: %d POIs (numpy .npz).", cells.size)
     except Exception as exc:
         log.debug("OSM POI index load failed: %s", exc)
@@ -2160,8 +2174,17 @@ def _extract_poi_candidates(
             "name":           poi_index.names[int(poi_index.name_codes[gi])],
             "is_poi":         True,
             "poi_type":       _POI_TYPE_LABELS[int(poi_index.poi_types[gi])],
+            **_parking_fields(poi_index, gi),
         })
     return candidates
+
+
+def _parking_fields(poi_index: "_PoiIndex", i: int) -> dict:
+    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown."""
+    lat, lon, walk = ((None, None, None) if poi_index.stops is None
+                      else (None if v != v else float(v) for v in poi_index.stops[i]))
+    return {"park_lat": lat, "park_lon": lon,
+            "walk_miles": None if walk is None else round(walk, 2)}
 
 
 def _poi_h3_lookup(

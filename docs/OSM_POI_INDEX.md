@@ -6,11 +6,12 @@ sits on a dark pixel, the search returns *the POI* — which is reachable, alrea
 and carries a real coordinate to route — instead of a raw, often-unreachable wilderness
 pixel.
 
-- **Source of truth:** OpenStreetMap (a Geofabrik US `.osm.pbf` extract).
+- **Source of truth:** OpenStreetMap (Geofabrik per-state `.osm.pbf` extracts).
 - **Artifact:** `cache/osm_pois.npz` — **committed** (a `.gitignore` exception; staged
   into the worker and API Lambda zips). ~0.7 MB, ~39k POIs.
 - **Builder:** `scripts/osm_poi_builder.py` (offline; needs `requirements-build.txt`).
-- **Refresh:** `scripts/update_pois.sh` (download → build → clean up the `.pbf`).
+- **Parking:** `scripts/poi_access.py` (build time) finds where to park for each POI.
+- **Refresh:** `scripts/update_pois.sh` (per state: download → build → delete; then merge).
 - **Runtime:** `darksky._load_poi_h3_index` / `_extract_poi_candidates`.
 
 ## License / attribution (ODbL — required)
@@ -62,8 +63,8 @@ sync). One POI per H3 res-7 cell; on collision the better astro destination wins
 
 The query-time dark-mask drops bright POIs, but storing them still bloats the committed file.
 So the builder filters up front:
-- **`_is_usable_name`** — rejects junk names (pure digits, `<2` chars, `unknown`/`unnamed`,
-  and `closed` — kills the OSM `"9"` and `"… (Closed)"` cases).
+- **`_is_usable_name`** — rejects junk names (fewer than 3 letters, mile markers, `unknown`/`unnamed`,
+  and `closed` — kills the OSM `"9"`, `"Mile 1.3"` and `"… (Closed)"` cases).
 - **`_is_open`** — drops `access=no/private` and `disused`/`abandoned` POIs (lifecycle-prefixed
   tags like `disused:amenity=…` never match the exact-key `KeyFilter` in the first place).
 - **Dark prefilter (`DARK_KEEP_BORTLE = 4`)** — `find_nearby`'s dark threshold is always
@@ -77,6 +78,27 @@ So the builder filters up front:
   exceptions. `python scripts/osm_poi_builder.py --prune-lakes` applies it to the existing
   index without a `.pbf`. See [LAKE_MASK.md](LAKE_MASK.md).
 
+## Parking and access (`scripts/poi_access.py`)
+
+Each POI gets one of these at build time:
+
+| Result | Rule | Stored |
+|---|---|---|
+| Drive-up | Public lot within 0.1 mi | That lot, and the straight-line distance |
+| Drive-up | Public road within 0.1 mi of the POI or the edge of its area | No lot; walk 0 |
+| Short walk | Public lot within 1 mi along mapped roads and trails; shortest walk wins | Lot and walk |
+| Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
+| Dropped | None of the above | Not in the index |
+
+- Public lot: `amenity=parking`, named or not, without a restrictive `access` tag.
+- Public road: excludes driveways and private roads. A `highway=track` counts when it is tagged
+  open to vehicles, or named (and not a "trail").
+- Roads and lots on a network of fewer than 200 connected ways do not count (ferry-only islands).
+- The access test runs before the one-POI-per-cell dedup.
+
+`_aws_drive_times` and the web directions link go to the lot when there is one. Results carry
+`park_lat`, `park_lon` and `walk_miles`.
+
 ## File format (`np.savez_compressed`)
 
 | Array | Type | Notes |
@@ -87,6 +109,8 @@ So the builder filters up front:
 | `name_codes` | uint32 | dictionary code per POI, index into the names list |
 | `names_blob` | uint8 | utf-8 of `"\x00".join(unique_names)`; reader splits on `\x00` |
 | `poi_types` | uint8 | index into `_POI_TYPE_LABELS` |
+| `stop_lats`, `stop_lons` | float32 | where to park; NaN = drive to the POI itself |
+| `walk_miles` | float32 | walk from the parking spot, 2 decimals |
 
 > **Why store coordinates** (unlike PAD-US, which is cell→name only): the POI *is* the
 > routing destination, so we keep its real lat/lon. A res-7 cell center can be ~3 km off
@@ -112,21 +136,21 @@ So the builder filters up front:
 
 ## Rebuilding from source
 
-Automated:
+Automated, all states:
 
 ```
-scripts/update_pois.sh          # downloads the latest US extract, builds, cleans up
+scripts/update_pois.sh
 ```
 
-Manual (when you already have a `.pbf`):
+One state, from a `.pbf` you already have:
 
-1. Drop a Geofabrik US extract in the gitignored `Temp/` (e.g. `Temp/us-260608.osm.pbf`).
-2. `pip install -r requirements-build.txt` (provides `osmium` + `h3`).
-3. `python scripts/osm_poi_builder.py Temp/us-260608.osm.pbf` → `cache/osm_pois.npz`.
-   - **Pass 1** streams the multi-GB file through a C++ `KeyFilter`, writing matched POIs
-     **plus their referenced nodes** (`ForwardReferenceWriter`) to a tiny intermediate pbf —
-     this keeps memory bounded (a full-US node-location cache will OOM a 16 GB machine).
-   - **Pass 2** assembles areas + node locations on the small file and indexes to H3.
+1. `pip install -r requirements-build.txt` (provides `osmium`, `h3` and `scipy`).
+2. `python scripts/osm_poi_builder.py Temp/georgia-latest.osm.pbf --out Temp/poi_parts/georgia.npz`
+   - **Pass 1** streams the file through a C++ `KeyFilter` and writes matched POIs plus their
+     referenced nodes to a tiny intermediate pbf.
+   - **Pass 2** assembles areas and node locations on the small file.
+   - **Pass 3** reads lots, roads and trails near those POIs and finds the parking.
+3. `python scripts/osm_poi_builder.py --merge Temp/poi_parts/*.npz` → `cache/osm_pois.npz`.
 4. Commit the regenerated `cache/osm_pois.npz` (a tracked `.gitignore` exception).
 
 ## Related

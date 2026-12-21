@@ -358,6 +358,11 @@ export interface NearbyPlace {
   // erroring. drive_minutes/drive_miles cover the real drivable portion; tail_miles is
   // the remaining distance that isn't drivable.
   tail_miles?: number | null
+  // Where to park, when that isn't the place itself, and the walk from there along mapped
+  // trails. drive_minutes/drive_miles and the directions link go to this spot.
+  park_lat?: number | null
+  park_lon?: number | null
+  walk_miles?: number | null
 }
 
 export interface NearbyResult {

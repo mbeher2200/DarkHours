@@ -11,17 +11,20 @@ observatory/attraction/information/tourism/pier/lighthouse/tower/summer_camp/spo
 stadium/track/playground/pitch/firepit/dog_park/disc_golf_course/bandstand/beach_resort/
 amusement_arcade/historic — across the amenity/tourism/highway/man_made/leisure/historic keys.
 
-Three build-time filters keep the index lean and reachable despite the broad tag set:
+Four build-time filters keep the index lean and reachable despite the broad tag set:
   - junk-name / closed (`_is_usable_name`, `_is_open`) drop unusable or decommissioned POIs;
   - a DARK PREFILTER drops any POI in a Bortle > 4 area (it could never be a result), using
     the local light-pollution grids — so bright urban POIs cost nothing;
   - an OPEN-WATER filter drops any POI more than ~1 km out on a lake (reef lights,
-    shipwrecks), using cache/lake_mask.npz.
+    shipwrecks), using cache/lake_mask.npz;
+  - an ACCESS filter (poi_access.py) finds where to park for each POI and drops the ones with
+    no public road or lot in reach. The parking spot is stored with the POI.
 
 --- GETTING THE SOURCE DATA ---
 
-A Geofabrik US extract (.osm.pbf). Either drop one in the gitignored Temp/ directory, or
-let scripts/update_pois.sh download the latest. Used at BUILD TIME ONLY.
+Geofabrik state extracts (.osm.pbf). Either drop them in the gitignored Temp/ directory, or
+let scripts/update_pois.sh download the latest. Used at BUILD TIME ONLY. Build one state at a
+time: the access filter holds a file's node locations in memory.
 
 --- DEPENDENCIES ---
 
@@ -29,7 +32,8 @@ let scripts/update_pois.sh download the latest. Used at BUILD TIME ONLY.
 
 --- USAGE ---
 
-    python scripts/osm_poi_builder.py Temp/us-260608.osm.pbf
+    python scripts/osm_poi_builder.py Temp/georgia-latest.osm.pbf --out Temp/georgia.npz
+    python scripts/osm_poi_builder.py --merge Temp/*.npz
     # output → cache/osm_pois.npz  (committed via a .gitignore exception; images COPY it)
 
     python scripts/osm_poi_builder.py --prune-lakes
@@ -51,6 +55,7 @@ docs/OSM_POI_INDEX.md.
 import argparse
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -64,6 +69,12 @@ try:
     import osmium
 except ImportError:
     osmium = None
+
+try:
+    import poi_access
+except ImportError:         # loaded by path (tests), so scripts/ is not on sys.path
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import poi_access
 
 RESOLUTION = 7   # ~5 km hex — matches the PAD-US index; used for build-time dedup
 OUT_DIR    = "cache"
@@ -170,10 +181,14 @@ def _classify(tags) -> "str | None":
     return None
 
 
+_MILE_MARKER = re.compile(r"^(mile|mm|mp|milepost)\s*#?\s*[\d.]+$", re.IGNORECASE)
+
+
 def _is_usable_name(name: str) -> bool:
-    """Reject junk names that aren't a useful display label (the OSM '9' / '(Closed)' cases)."""
+    """Reject junk names that aren't a useful display label: '9', '#2', 'E3', 'Mile 1.3',
+    '(Closed)'."""
     nm = name.strip()
-    if len(nm) < 2 or nm.isdigit():
+    if sum(ch.isalpha() for ch in nm) < 3 or _MILE_MARKER.match(nm):
         return False
     low = nm.lower()
     return not ("unknown" in low or "unnamed" in low or "closed" in low)
@@ -266,9 +281,11 @@ def _area_center(area) -> "tuple[float, float] | None":
     return sum_lat / n, sum_lon / n
 
 
-def encode_poi_npz(out_path, cells, lats, lons, names, poi_types) -> dict:
+def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) -> dict:
     """Write the columnar .npz. Inputs are parallel sequences (one entry per cell):
     `cells` uint64-able, `lats`/`lons` floats, `names` strings, `poi_types` uint8 codes.
+    `stops` is one (lat, lon, walk_miles) per entry from poi_access; lat and lon are None (or
+    NaN) when you can drive to the POI itself. Omitted entirely when None.
     Sorts ascending by cell (the reader binary-search-guards) and dictionary-encodes names
     (mirrors scripts/convert_padus_parquet_to_npz.encode_padus_npz). Returns a stats dict.
     """
@@ -277,6 +294,11 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types) -> dict:
     lons = np.asarray(lons, dtype=np.float32)
     poi_types = np.asarray(poi_types, dtype=np.uint8)
     names = ["" if n is None else str(n) for n in names]
+    extra = {}
+    if stops is not None:
+        table = np.array(stops, dtype=np.float32).reshape(-1, 3)    # None → NaN
+        table[:, 2] = np.round(table[:, 2], 2)
+        extra = {"stop_lats": table[:, 0], "stop_lons": table[:, 1], "walk_miles": table[:, 2]}
 
     # Sort all columns ascending by cell so the runtime loader can np.searchsorted.
     if cells.size and not bool(np.all(cells[:-1] <= cells[1:])):
@@ -286,6 +308,7 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types) -> dict:
         lons = lons[order]
         poi_types = poi_types[order]
         names = [names[i] for i in order]
+        extra = {k: v[order] for k, v in extra.items()}
 
     # Dictionary-encode names: sorted unique + a uint32 code per cell; reader splits blob.
     uniq = sorted(set(names))
@@ -295,9 +318,39 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types) -> dict:
 
     np.savez_compressed(
         out_path, cells=cells, lats=lats, lons=lons,
-        name_codes=name_codes, names_blob=names_blob, poi_types=poi_types,
+        name_codes=name_codes, names_blob=names_blob, poi_types=poi_types, **extra,
     )
     return {"cells": int(cells.size), "unique_names": len(uniq)}
+
+
+def read_poi_npz(path) -> dict:
+    """Columns of an index file, with `names` decoded and `stops` as an (n, 3) array or None."""
+    with np.load(path) as npz:
+        col = {k: npz[k] for k in npz.files}
+    uniq = col["names_blob"].tobytes().decode("utf-8").split("\x00")
+    col["names"] = [uniq[c] for c in col["name_codes"]]
+    col["stops"] = (np.column_stack([col[k] for k in ("stop_lats", "stop_lons", "walk_miles")])
+                    if "stop_lats" in col else None)
+    return col
+
+
+def merge_indexes(paths, out_path: str = OUT_FILE) -> int:
+    """Combine per-state index files. A cell present in several keeps the best POI type."""
+    best: dict = {}
+    for path in paths:
+        col = read_poi_npz(path)
+        if col["stops"] is None:
+            raise ValueError(f"{path} has no parking data; rebuild it from a .pbf")
+        for row in zip(col["cells"].tolist(), col["lats"], col["lons"], col["names"],
+                       col["poi_types"].tolist(), col["stops"]):
+            rank = _POI_PRIORITY[POI_TYPE_LABELS[row[4]]]
+            if row[0] not in best or rank < best[row[0]][0]:
+                best[row[0]] = (rank, *row[1:])
+    rows = list(best.items())
+    encode_poi_npz(out_path, [c for c, _ in rows], [r[1] for _, r in rows],
+                   [r[2] for _, r in rows], [r[3] for _, r in rows], [r[4] for _, r in rows],
+                   [r[5] for _, r in rows])
+    return len(rows)
 
 
 def prune_open_water(path: str = OUT_FILE) -> list:
@@ -305,15 +358,14 @@ def prune_open_water(path: str = OUT_FILE) -> list:
     mask = _engine()._load_lake_mask()
     if mask is None:
         sys.exit("cache/lake_mask.npz not found — run scripts/build_lake_mask.py first")
-    with np.load(path) as npz:
-        col = {k: npz[k] for k in npz.files}
-    uniq = col["names_blob"].tobytes().decode("utf-8").split("\x00")
-    names = [uniq[c] for c in col["name_codes"]]
+    col = read_poi_npz(path)
+    names = col["names"]
     drop = np.array([_in_open_water(float(la), float(lo), nm, mask)
                      for la, lo, nm in zip(col["lats"], col["lons"], names)], dtype=bool)
     keep = ~drop
     encode_poi_npz(path, col["cells"][keep], col["lats"][keep], col["lons"][keep],
-                   [n for n, k in zip(names, keep) if k], col["poi_types"][keep])
+                   [n for n, k in zip(names, keep) if k], col["poi_types"][keep],
+                   None if col["stops"] is None else col["stops"][keep])
     return [n for n, d in zip(names, drop) if d]
 
 
@@ -342,7 +394,13 @@ def _filter_to_small_pbf(pbf_path: str, small_path: str) -> int:
     return n_written
 
 
-def build_index(pbf_path: str) -> None:
+def _outline(area, points: int = 24) -> list:
+    """Up to `points` (lat, lon) samples around an area's outer rings."""
+    ring = [(n.lat, n.lon) for r in area.outer_rings() for n in r if n.location.valid()]
+    return ring[::max(1, len(ring) // points)]
+
+
+def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     if osmium is None:
         sys.exit("osmium (pyosmium) is required to build the index — "
                  "pip install -r requirements-build.txt")
@@ -366,8 +424,7 @@ def build_index(pbf_path: str) -> None:
     if lake_mask is None:
         print("  cache/lake_mask.npz not found — open-water filter skipped")
 
-    # cell → (priority, lat, lon, name, type_code). One POI per H3 cell (best priority).
-    best: dict[int, tuple] = {}
+    kept: list = []     # (priority, lat, lon, name, type_code, outline)
     n_seen = 0
     n_named = 0
     n_bright = 0
@@ -384,6 +441,7 @@ def build_index(pbf_path: str) -> None:
         name = obj.tags.get("name")
         if not name or not _is_usable_name(name) or not _is_open(obj.tags):
             continue
+        outline = ()
         if obj.is_node():
             lat, lon = obj.lat, obj.lon
         elif obj.is_area():
@@ -391,6 +449,7 @@ def build_index(pbf_path: str) -> None:
             if center is None:
                 continue
             lat, lon = center
+            outline = _outline(obj)
         else:
             continue
 
@@ -404,12 +463,26 @@ def build_index(pbf_path: str) -> None:
             n_bright += 1
             continue
         n_named += 1
+        kept.append((_POI_PRIORITY[ptype], lat, lon, name, POI_TYPE_LABELS.index(ptype), outline))
 
+    print("Pass 3: finding parking for each POI …", flush=True)
+    access = poi_access.load_access_map(pbf_path, [(k[1], k[2]) for k in kept])
+    # cell → (priority, lat, lon, name, type_code, stop). One POI per H3 cell: best type wins
+    # among those you can reach, so an unreachable POI never hides a reachable one.
+    best: dict[int, tuple] = {}
+    n_walk = n_unreachable = 0
+    for rank, lat, lon, name, code, outline in kept:
+        stop = poi_access.lot_stop(lat, lon) if POI_TYPE_LABELS[code] == "parking" \
+            else access.stop_for(lat, lon, outline)
+        if stop is None:
+            n_unreachable += 1
+            continue
+        n_walk += stop[2] > poi_access.DRIVE_UP_MILES
         cell = h3.str_to_int(h3.latlng_to_cell(lat, lon, RESOLUTION))
-        rank = _POI_PRIORITY[ptype]
-        prev = best.get(cell)
-        if prev is None or rank < prev[0]:
-            best[cell] = (rank, lat, lon, name, POI_TYPE_LABELS.index(ptype))
+        if cell not in best or rank < best[cell][0]:
+            best[cell] = (rank, lat, lon, name, code, stop)
+    print(f"  {len(kept) - n_unreachable - n_walk:,} drive-up, {n_walk:,} a short walk, "
+          f"{n_unreachable:,} dropped (no public road or lot in reach)")
 
     try:
         os.remove(small_path)   # the intermediate is disposable
@@ -424,24 +497,25 @@ def build_index(pbf_path: str) -> None:
         print("  No POIs found — aborting (is this a valid .osm.pbf with the expected tags?)")
         sys.exit(1)
 
-    cells, lats, lons, names, types = [], [], [], [], []
-    for cell, (_rank, lat, lon, name, type_code) in best.items():
+    cells, lats, lons, names, types, stops = [], [], [], [], [], []
+    for cell, (_rank, lat, lon, name, type_code, stop) in best.items():
         cells.append(cell)
         lats.append(lat)
         lons.append(lon)
         names.append(name)
         types.append(type_code)
+        stops.append(stop)
 
-    os.makedirs(OUT_DIR, exist_ok=True)
-    stats = encode_poi_npz(OUT_FILE, cells, lats, lons, names, types)
-    size_mb = os.path.getsize(OUT_FILE) / (1024 * 1024)
+    os.makedirs(os.path.dirname(out_file) or ".", exist_ok=True)
+    stats = encode_poi_npz(out_file, cells, lats, lons, names, types, stops)
+    size_mb = os.path.getsize(out_file) / (1024 * 1024)
 
     # Per-type tally for a sanity check.
     type_counts = {}
-    for _c, (_r, _la, _lo, _nm, tc) in best.items():
+    for _c, (_r, _la, _lo, _nm, tc, _st) in best.items():
         lbl = POI_TYPE_LABELS[tc]
         type_counts[lbl] = type_counts.get(lbl, 0) + 1
-    print(f"\n  Saved → {OUT_FILE}  ({size_mb:.1f} MB)  "
+    print(f"\n  Saved → {out_file}  ({size_mb:.1f} MB)  "
           f"{stats['cells']:,} cells, {stats['unique_names']:,} unique names")
     print(f"  By type: {type_counts}")
 
@@ -449,10 +523,16 @@ def build_index(pbf_path: str) -> None:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pbf", type=Path, nargs="?", help="input Geofabrik .osm.pbf (US extract)")
+    ap.add_argument("pbf", type=Path, nargs="?", help="input Geofabrik .osm.pbf (one state)")
+    ap.add_argument("--out", default=OUT_FILE, help="index file to write (default %(default)s)")
+    ap.add_argument("--merge", nargs="+", metavar="NPZ",
+                    help="combine per-state index files into --out")
     ap.add_argument("--prune-lakes", action="store_true",
                     help="only drop open-water POIs from the existing index")
     args = ap.parse_args(argv)
+    if args.merge:
+        print(f"Merged {merge_indexes(args.merge, args.out):,} POIs into {args.out}")
+        return 0
     if args.prune_lakes:
         dropped = prune_open_water()
         print(f"Dropped {len(dropped)} open-water POIs from {OUT_FILE}")
@@ -460,10 +540,10 @@ def main(argv: "list[str] | None" = None) -> int:
             print(f"  {name}")
         return 0
     if args.pbf is None:
-        ap.error("a .osm.pbf is required unless --prune-lakes is given")
+        ap.error("a .osm.pbf is required unless --merge or --prune-lakes is given")
     if not args.pbf.exists():
         ap.error(f"input file not found: {args.pbf}")
-    build_index(str(args.pbf))
+    build_index(str(args.pbf), args.out)
     return 0
 
 

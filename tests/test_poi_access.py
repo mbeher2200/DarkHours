@@ -1,0 +1,193 @@
+"""Where to park: the build-time matcher (scripts/poi_access.py), how the index stores it, and
+how find_nearby and the drive times use it. Offline; the maps are a few hand-drawn lines.
+"""
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from darkhours import darksky as ds
+from darkhours import render_report
+from darkhours.format_ctx import FormatCtx
+
+_SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+_spec = importlib.util.spec_from_file_location("osm_poi_builder", _SCRIPTS / "osm_poi_builder.py")
+builder = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(builder)
+access = builder.poi_access
+
+LAT, LON = 34.0, -84.0
+
+
+def _at(north_miles, east_miles):
+    return LAT + north_miles / access._LAT_MILES, LON + east_miles / access._lon_miles(LAT)
+
+
+def _line(*points):
+    return np.array([_at(*p) for p in points])
+
+
+FAR_ROAD = _line((5, -1), (5, 1))
+PLACE = _at(0, 0)
+
+
+# ── Tag rules ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("tags,expected", [
+    ({"highway": "residential"}, True),
+    ({"highway": "residential", "access": "private"}, False),
+    ({"highway": "service"}, True),
+    ({"highway": "service", "service": "driveway"}, False),
+    ({"highway": "track"}, False),
+    ({"highway": "track", "name": "Wildcat Road"}, True),
+    ({"highway": "track", "name": "Silver Comet Trail"}, False),
+    ({"highway": "track", "motor_vehicle": "yes"}, True),
+    ({"highway": "track", "name": "Farm Road", "motor_vehicle": "no"}, False),
+    ({"highway": "path"}, False),
+])
+def test_is_drivable(tags, expected):
+    assert access.is_drivable(tags) is expected
+
+
+@pytest.mark.parametrize("tags,expected", [
+    ({"amenity": "parking"}, True),
+    ({"amenity": "parking", "access": "yes"}, True),
+    ({"amenity": "parking", "access": "private"}, False),
+    ({"amenity": "parking", "access": "customers"}, False),
+    ({"amenity": "cafe"}, False),
+])
+def test_is_public_lot(tags, expected):
+    assert access.is_public_lot(tags) is expected
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("Indian Seats", True), ("Oz Campground", True), ("#2", False), ("E3", False),
+    ("9", False), ("Mile 1.3", False), ("MILE 4", False), ("Mile High Overlook", True),
+    ("Overlook (Closed)", False),
+])
+def test_usable_names(name, expected):
+    assert builder._is_usable_name(name) is expected
+
+
+# ── Matching a place to parking ──────────────────────────────────────────────
+
+def test_place_beside_a_road_is_drive_up():
+    m = access.AccessMap([], [_line((0.05, -1), (0.05, 1))], [])
+    assert m.stop_for(*PLACE) == (None, None, 0.0)
+
+
+def test_edge_of_a_large_campground_counts():
+    m = access.AccessMap([], [_line((0.4, -1), (0.4, 1))], [])
+    assert m.stop_for(*PLACE) is None
+    assert m.stop_for(*PLACE, outline=[_at(0.35, 0)]) == (None, None, 0.0)
+
+
+def test_walk_follows_the_trail_not_the_straight_line():
+    """The nearest lot in a straight line has the longer trail, so the other one wins."""
+    near, far = _at(0.40, 0), _at(-0.45, 0)
+    winding = _line((0, 0), (0, 0.8), (0.4, 0.8), (0.4, 0))
+    direct = _line((0, 0), (-0.45, 0))
+    m = access.AccessMap([near, far], [FAR_ROAD], [winding, direct])
+    lat, lon, walk = m.stop_for(*PLACE)
+    assert (lat, lon) == pytest.approx(far)
+    assert walk == pytest.approx(0.45, abs=0.01)
+
+
+def test_no_trail_to_the_lot():
+    river_side = access.AccessMap([_at(0.5, 0)], [FAR_ROAD], [])
+    assert river_side.stop_for(*PLACE) is None
+    close = access.AccessMap([_at(0.2, 0)], [FAR_ROAD], [])
+    assert close.stop_for(*PLACE)[2] == pytest.approx(0.2, abs=0.01)
+
+
+def test_hike_in_place_is_dropped():
+    m = access.AccessMap([_at(0.9, 0)], [FAR_ROAD], [_line((0, 0), (0.45, 0.45), (0.9, 0))])
+    assert m.stop_for(*PLACE) is None         # 0.9 mi straight, 1.27 mi on the trail
+
+
+def test_roads_on_a_cut_off_island_do_not_count(monkeypatch):
+    pytest.importorskip("scipy")
+    monkeypatch.setattr(access, "MIN_NETWORK_WAYS", 3)
+    # Ways 0-2 share nodes; way 3 stands alone.
+    linked = access._connected_ways(np.array([0, 0, 1, 1, 2, 2, 3, 3]),
+                                    np.array([10, 11, 11, 12, 12, 13, 90, 91]), 4)
+    assert linked.tolist() == [True, True, True, False]
+
+
+# ── Index file ───────────────────────────────────────────────────────────────
+
+def _write(path, rows):
+    """rows: (cell, lat, lon, name, type, stop)"""
+    builder.encode_poi_npz(
+        path, [r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows],
+        [r[3] for r in rows], [builder.POI_TYPE_LABELS.index(r[4]) for r in rows],
+        [r[5] for r in rows])
+    return path
+
+
+SEATS = (20, 34.2501, -84.1350, "Lookout", "viewpoint", (34.2451, -84.1387, 0.7149))
+CAMP = (10, 34.5, -84.5, "Roadside Camp", "camp_site", (None, None, 0.0))
+
+
+@pytest.fixture
+def index(tmp_path, monkeypatch):
+    monkeypatch.setattr(ds, "_poi_h3_cache", None)
+    monkeypatch.setenv("PYNIGHTSKY_POI_H3_PATH", str(_write(tmp_path / "poi.npz", [SEATS, CAMP])))
+    return ds._load_poi_h3_index()
+
+
+def test_parking_survives_the_round_trip(index):
+    by_name = {index.names[int(index.name_codes[i])]: ds._parking_fields(index, i) for i in range(2)}
+    assert by_name["Lookout"]["walk_miles"] == 0.71
+    assert by_name["Lookout"]["park_lat"] == pytest.approx(34.2451, abs=1e-4)
+    assert by_name["Roadside Camp"] == {"park_lat": None, "park_lon": None, "walk_miles": 0.0}
+
+
+def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
+    path = tmp_path / "old.npz"
+    builder.encode_poi_npz(path, [1], [34.0], [-84.0], ["Old"], [1])
+    monkeypatch.setattr(ds, "_poi_h3_cache", None)
+    monkeypatch.setenv("PYNIGHTSKY_POI_H3_PATH", str(path))
+    index = ds._load_poi_h3_index()
+    assert index.stops is None
+    assert ds._parking_fields(index, 0) == {"park_lat": None, "park_lon": None, "walk_miles": None}
+
+
+def test_merge_keeps_the_better_type_and_its_parking(tmp_path):
+    parking = (20, 34.25, -84.13, "Some Lot", "parking", (34.25, -84.13, 0.0))
+    a = _write(tmp_path / "a.npz", [parking, CAMP])
+    b = _write(tmp_path / "b.npz", [SEATS])
+    out = tmp_path / "us.npz"
+    assert builder.merge_indexes([a, b], out) == 2
+    col = builder.read_poi_npz(out)
+    assert col["names"] == ["Roadside Camp", "Lookout"]
+    assert col["stops"][1] == pytest.approx([34.2451, -84.1387, 0.71], abs=1e-4)
+
+
+# ── Results ──────────────────────────────────────────────────────────────────
+
+def test_drive_times_go_to_the_parking_spot(monkeypatch):
+    routed, cached = [], []
+    monkeypatch.setattr(ds.cache, "get", lambda key: None)
+    monkeypatch.setattr(ds.cache, "set", lambda key, *_a, **_k: cached.append(key))
+    monkeypatch.setattr(ds, "_georoutes", lambda: object())
+    monkeypatch.setattr(ds._cb, "allow", lambda _name: True)
+    monkeypatch.setattr(ds._cb, "on_success", lambda _name: None)
+    monkeypatch.setattr(ds._ph, "record", lambda *_a: None)
+    monkeypatch.setattr(ds, "_aws_route_one",
+                        lambda _c, _a, _b, lat, lon: routed.append((lat, lon)) or (40, 27, [], None))
+    walk_in = {"is_poi": True, "lat": 1.0, "lon": 2.0, "park_lat": 1.5, "park_lon": 2.5}
+    drive_up = {"is_poi": True, "lat": 3.0, "lon": 4.0, "park_lat": None, "park_lon": None}
+    ds._aws_drive_times(0.0, 0.0, [walk_in, drive_up])
+    assert sorted(routed) == [(1.5, 2.5), (3.0, 4.0)]
+    assert sorted(cached) == [ds._drive_cache_key(0.0, 0.0, 1.5, 2.5),
+                              ds._drive_cache_key(0.0, 0.0, 3.0, 4.0)]
+
+
+@pytest.mark.parametrize("walk,units,expected", [
+    (0.71, "imperial", " (0.7 mi walk)"), (0.71, "si", " (1.1 km walk)"),
+    (0.05, "imperial", ""), (None, "imperial", ""),
+])
+def test_cli_shows_the_walk(walk, units, expected):
+    assert render_report._walk_note({"walk_miles": walk}, FormatCtx(None, units)) == expected

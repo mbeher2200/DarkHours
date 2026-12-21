@@ -32,13 +32,15 @@ export function NearbyResults(
 
   // Convert stored miles to the active unit system
   const fmtMi = (mi: number) => fmtDist(mi * 1.60934, imperial)
+  // fmtDist rounds to whole miles, which would turn a 0.7 mi walk into 1 mi.
+  const fmtWalk = (mi: number) => imperial ? `${mi.toFixed(1)} mi` : `${(mi * 1.60934).toFixed(1)} km`
   // Prefer actual road distance from the routing API; fall back to straight-line when a
   // candidate wasn't routed (raw "Remote" fallbacks).
   const distOf = (p: NearbyPlace) => fmtMi(p.drive_miles ?? p.distance_miles)
   // Google Maps driving directions, origin → location (falls back to a place pin).
   const dirLink = (p: NearbyPlace) =>
     `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLon}` +
-    `&destination=${p.lat},${p.lon}&travelmode=driving`
+    `&destination=${p.park_lat ?? p.lat},${p.park_lon ?? p.lon}&travelmode=driving`
 
   const placeStr = (p: NearbyPlace) =>
     p.name ?? `${p.lat.toFixed(2)}°, ${p.lon.toFixed(2)}°`
@@ -73,6 +75,9 @@ export function NearbyResults(
       {p.is_poi
         ? (p.poi_type && <span className="poi-badge">{POI_TYPE_LABEL[p.poi_type] ?? p.poi_type}</span>)
         : <span className="poi-remote">Remote</span>}
+      {p.walk_miles != null && p.walk_miles >= 0.1 && (
+        <span className="poi-badge">{fmtWalk(p.walk_miles)} walk from parking</span>
+      )}
       {p.warnings?.map((warn, idx) => (
         <span key={idx} className="poi-warning">{warn}</span>
       ))}
