@@ -1,9 +1,9 @@
 """
-Build cache/lake_mask.npz: the 15-arc-second cells that lie entirely on a large lake.
+Build cache/lake_mask.npz: the 15-arc-second cells whose center is on a lake.
 
 find_nearby uses it to drop search results that sit on open inland water
-(global-land-mask only knows about oceans). Islands and shorelines stay land: a cell is
-written only when every sampled scanline through it is water from edge to edge.
+(global-land-mask only knows about oceans). The center is what counts because it is the
+coordinate a result carries. A shoreline or island cell with its center on land stays land.
 
 --- GETTING THE SOURCE DATA ---
 
@@ -39,12 +39,14 @@ WEST, NORTH = -180.0, 75.0
 CELLS_PER_DEG = 240
 WIDTH, HEIGHT = 86400, 33600
 
-MIN_AREA_KM2 = 50.0
-SCANLINES = 8           # per cell row (~58 m apart)
+MIN_AREA_KM2 = 10.0
 
 # HydroLAKES also maps salt flats and playas, which are drivable ground. Skip a record whose
 # mean depth is under a metre, plus these Hylak_ids that are usually dry despite a deeper value.
 MIN_DEPTH_M = 1.0
+# Small desert playas are listed at 1-3 m, so a natural lake under this area must be deeper.
+SMALL_NATURAL_KM2 = 50.0
+SMALL_NATURAL_MIN_DEPTH_M = 3.0
 DRY_LAKE_IDS = frozenset({
     782, 785, 9179,             # Great Salt Lake Desert, UT
     793,                        # Sevier Lake, UT
@@ -63,8 +65,9 @@ def _exact(f, n: int) -> bytes:
     return buf
 
 
-def read_attributes(f) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """(Hylak_id, area km², mean depth m) per record from a HydroLAKES .dbf stream."""
+def read_attributes(f) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
+    """(Hylak_id, area km², mean depth m, type) per record from a HydroLAKES .dbf stream.
+    Type 1 is a natural lake, 2 a reservoir, 3 a dam-controlled lake."""
     n_rec, header_len, rec_len = struct.unpack("<IHH", _exact(f, 32)[4:12])
     fields, offset = {}, 1      # byte 0 of each record is the deletion flag
     desc = _exact(f, header_len - 32)
@@ -74,18 +77,22 @@ def read_attributes(f) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
         name = desc[i:i + 11].split(b"\0")[0].decode("ascii")
         fields[name] = slice(offset, offset + desc[i + 16])
         offset += desc[i + 16]
-    ids, areas, depths = np.empty(n_rec, np.int64), np.empty(n_rec), np.empty(n_rec)
+    ids, types = np.empty(n_rec, np.int64), np.empty(n_rec, np.int64)
+    areas, depths = np.empty(n_rec), np.empty(n_rec)
     for i in range(n_rec):
         rec = _exact(f, rec_len)
         ids[i] = int(rec[fields["Hylak_id"]])
         areas[i] = float(rec[fields["Lake_area"]])
         depths[i] = float(rec[fields["Depth_avg"]])
-    return ids, areas, depths
+        types[i] = int(rec[fields["Lake_type"]])
+    return ids, areas, depths, types
 
 
-def select_lakes(ids, areas, depths, min_area: float = MIN_AREA_KM2) -> "np.ndarray":
-    """Bool per record: large, and not a salt flat or playa."""
-    return (areas >= min_area) & (depths >= MIN_DEPTH_M) & ~np.isin(ids, list(DRY_LAKE_IDS))
+def select_lakes(ids, areas, depths, types, min_area: float = MIN_AREA_KM2) -> "np.ndarray":
+    """Bool per record: big enough, and not a salt flat or playa."""
+    min_depth = np.where((types == 1) & (areas < SMALL_NATURAL_KM2),
+                         SMALL_NATURAL_MIN_DEPTH_M, MIN_DEPTH_M)
+    return (areas >= min_area) & (depths >= min_depth) & ~np.isin(ids, list(DRY_LAKE_IDS))
 
 
 def iter_polygons(f, wanted: "np.ndarray"):
@@ -105,57 +112,33 @@ def iter_polygons(f, wanted: "np.ndarray"):
 
 
 def rasterize(rings: list) -> "tuple[np.ndarray, np.ndarray]":
-    """Runs of full-water cells for one lake: (flat start index int64, length int64).
+    """Runs of cells whose center is in this lake: (flat start index int64, length int64).
 
-    Even-odd scanline fill, so islands (inner rings) are holes. On each scanline only cells
-    wholly inside a water interval count; a cell needs all SCANLINES of its row.
+    Even-odd fill along the line through each row's cell centers, so islands (inner rings)
+    are holes.
     """
-    empty = np.empty(0, np.int64), np.empty(0, np.int64)
-    # Cell units: x grows east from WEST, y grows south from NORTH.
+    # Cell units, shifted so cell centers fall on whole numbers. x grows east, y south.
     p0 = np.concatenate([r[:-1] for r in rings])
     p1 = np.concatenate([r[1:] for r in rings])
-    x0, x1 = (p0[:, 0] - WEST) * CELLS_PER_DEG, (p1[:, 0] - WEST) * CELLS_PER_DEG
-    y0, y1 = (NORTH - p0[:, 1]) * CELLS_PER_DEG, (NORTH - p1[:, 1]) * CELLS_PER_DEG
+    x0, x1 = (p0[:, 0] - WEST) * CELLS_PER_DEG - 0.5, (p1[:, 0] - WEST) * CELLS_PER_DEG - 0.5
+    y0, y1 = (NORTH - p0[:, 1]) * CELLS_PER_DEG - 0.5, (NORTH - p1[:, 1]) * CELLS_PER_DEG - 0.5
 
-    row0 = max(0, int(np.floor(min(y0.min(), y1.min()))))
-    row1 = min(HEIGHT, int(np.ceil(max(y0.max(), y1.max()))))
-    col0 = max(0, int(np.floor(min(x0.min(), x1.min()))))
-    col1 = min(WIDTH, int(np.ceil(max(x0.max(), x1.max()))))
-    if row1 <= row0 or col1 <= col0:
-        return empty
-    n_lines, n_cols = (row1 - row0) * SCANLINES, col1 - col0
-
-    # Scanline s sits at y = row0 + (s + 0.5) / SCANLINES. Edge crosses s in [first, last).
-    s0 = (y0 - row0) * SCANLINES - 0.5
-    s1 = (y1 - row0) * SCANLINES - 0.5
-    first = np.clip(np.ceil(np.minimum(s0, s1)), 0, n_lines).astype(np.int64)
-    last = np.clip(np.ceil(np.maximum(s0, s1)), 0, n_lines).astype(np.int64)
+    # Each edge crosses rows [first, last).
+    first = np.clip(np.ceil(np.minimum(y0, y1)), 0, HEIGHT).astype(np.int64)
+    last = np.clip(np.ceil(np.maximum(y0, y1)), 0, HEIGHT).astype(np.int64)
     count = last - first
     edge = np.repeat(np.arange(count.size), count)
-    if edge.size == 0:
-        return empty
-    line = first[edge] + np.arange(edge.size) - np.repeat(np.cumsum(count) - count, count)
-    t = (line - s0[edge]) / (s1[edge] - s0[edge])
+    row = first[edge] + np.arange(edge.size) - np.repeat(np.cumsum(count) - count, count)
+    t = (row - y0[edge]) / (y1[edge] - y0[edge])
     x = x0[edge] + t * (x1[edge] - x0[edge])
-    order = np.lexsort((x, line))
-    line, x = line[order], x[order]
+    order = np.lexsort((x, row))
+    row, x = row[order], x[order]
 
-    # Consecutive crossings on a line bound water. Keep whole cells inside each interval.
-    begin = np.clip(np.ceil(x[0::2] - 1e-9).astype(np.int64) - col0, 0, n_cols)
-    end = np.clip(np.floor(x[1::2] + 1e-9).astype(np.int64) - col0, 0, n_cols)
-    line = line[0::2]
+    # Consecutive crossings on a row bound water. Keep the centers inside each interval.
+    begin = np.clip(np.ceil(x[0::2]), 0, WIDTH).astype(np.int64)
+    end = np.clip(np.ceil(x[1::2]), 0, WIDTH).astype(np.int64)
     keep = end > begin
-    stride = n_cols + 1
-    delta = np.bincount(line[keep] * stride + begin[keep], minlength=n_lines * stride)
-    delta -= np.bincount(line[keep] * stride + end[keep], minlength=n_lines * stride)
-    wet = np.cumsum(delta.reshape(n_lines, stride), axis=1, dtype=np.int32) > 0
-    full = wet.reshape(row1 - row0, SCANLINES, stride).all(axis=1)
-
-    # Row runs. The last column of `full` is always False, so runs never join across rows.
-    edges = np.diff(np.pad(full.astype(np.int8), ((0, 0), (1, 0))), axis=1)
-    r_a, c_a = np.nonzero(edges == 1)
-    _, c_b = np.nonzero(edges == -1)
-    return (row0 + r_a) * WIDTH + col0 + c_a, c_b - c_a
+    return row[0::2][keep] * WIDTH + begin[keep], (end - begin)[keep]
 
 
 def merge_runs(starts: "np.ndarray", lengths: "np.ndarray") -> "tuple[np.ndarray, np.ndarray]":

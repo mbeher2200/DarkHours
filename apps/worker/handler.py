@@ -60,7 +60,7 @@ def _prewarm() -> None:
         _ds._load_poi_h3_index()
     except Exception as _e:
         log.debug("OSM POI pre-warm failed: %s", _e)
-    # Large-lake mask used by find_nearby's raw-pixel fallback.
+    # Lake mask used by find_nearby's raw-pixel fallback.
     try:
         from darkhours import darksky as _ds
         _ds._load_lake_mask()

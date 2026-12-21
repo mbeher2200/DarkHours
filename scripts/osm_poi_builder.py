@@ -15,7 +15,7 @@ Three build-time filters keep the index lean and reachable despite the broad tag
   - junk-name / closed (`_is_usable_name`, `_is_open`) drop unusable or decommissioned POIs;
   - a DARK PREFILTER drops any POI in a Bortle > 4 area (it could never be a result), using
     the local light-pollution grids — so bright urban POIs cost nothing;
-  - an OPEN-WATER filter drops any POI more than ~1 km out on a large lake (reef lights,
+  - an OPEN-WATER filter drops any POI more than ~1 km out on a lake (reef lights,
     shipwrecks), using cache/lake_mask.npz.
 
 --- GETTING THE SOURCE DATA ---
@@ -79,13 +79,14 @@ _KEYFILTER_KEYS = ("amenity", "tourism", "highway", "man_made", "leisure", "hist
 # is. Needs the local light-pollution grids; if they're unavailable we keep everything.
 DARK_KEEP_BORTLE = 4
 
-# Open-water filter: a POI is dropped when every lake-mask cell within this distance is all
-# lake. Piers, breakwater lights and small-island campgrounds are closer to land than this.
+# Open-water filter: a POI is dropped when every lake-mask cell within this distance is lake.
+# Piers, near-shore lights and most small-island campgrounds are closer to land than this.
 OPEN_WATER_KM = 1.0
 # POIs that pass that test but stand on islands too small for the lake mask.
 _ISLAND_POIS = frozenset({
     "Singer Castle", "Granite Island Lighthouse", "Gull Rock Lighthouse",
-    "Skillagalee Island (Ile Aux Galets) Lighthouse",
+    "Skillagalee Island (Ile Aux Galets) Lighthouse", "Ballast Island Light Tower",
+    "Rattlesnake Island Lighthouse", "Round Island (St. Mary's River) Lighthouse",
 })
 
 # poi_type code = index into this tuple (stored as uint8). Existing indices are a stored
@@ -197,7 +198,7 @@ def _engine():
 
 
 def _in_open_water(lat: float, lon: float, name: str, mask) -> bool:
-    """True when the point is on a large lake with no land within OPEN_WATER_KM.
+    """True when the point is on a lake with no land within OPEN_WATER_KM.
 
     `mask` is a darksky._LakeMask, or None (then nothing is dropped).
     """
