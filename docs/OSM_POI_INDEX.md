@@ -91,7 +91,8 @@ Checked in this order. "Road" means the nearest point on it.
 
 | Place | Rule | Stop |
 |---|---|---|
-| Mapped as an area | Lot in the area or within 0.03 mi of its edge | Nearest lot to the middle, real lots first |
+| Mapped as an area | Real lot in the area | Largest lot |
+| Mapped as an area | Real lot within 0.25 mi of its edge, connected to its road | Largest lot |
 | Mapped as an area | Public road in the area or within 0.1 mi of its edge (RV parks 0.25) | Road |
 | Any | Real lot within 0.1 mi, or roadside spaces within 0.03 mi | Lot |
 | Any | Public road within 0.03 mi | Road |

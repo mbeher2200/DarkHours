@@ -85,13 +85,29 @@ def test_place_beside_a_road_is_drive_up():
 CAMPGROUND = [[_at(-0.4, -0.4), _at(-0.4, 0.4), _at(0.4, 0.4), _at(0.4, -0.4), _at(-0.4, -0.4)]]
 
 
-def test_campground_uses_a_lot_inside_it_not_its_middle():
-    inside, outside, spaces = _at(0.3, 0.1), _at(-0.6, 0), _at(0.02, 0)
-    loop = _line((0.1, -0.3), (0.1, 0.3))
-    m = access.AccessMap([outside, spaces, inside], [loop], [], minor=[False, True, False])
+LOOP = _line((0.1, -0.3), (0.1, 0.3))
+WAY_OUT = _line((0.1, 0), (0.6, 0))
+
+
+def test_campground_uses_its_largest_lot():
+    small, large, outside = _at(0.02, 0), _at(0.3, 0.1), _at(0.55, 0)
+    m = access.AccessMap([small, large, outside], [LOOP, WAY_OUT], [LOOP, WAY_OUT],
+                         sizes=[400, 1500, 7000])
     stop = m.stop_for(*PLACE, rings=CAMPGROUND)
-    assert stop[:2] == pytest.approx(inside)
+    assert stop[:2] == pytest.approx(large)
     assert stop[2:] == (0.0, False)
+
+
+def test_campground_with_only_a_tiny_lot_uses_the_main_lot_just_outside():
+    tiny, beach, boat_ramp = _at(0.02, 0), _at(0.45, 0), _at(0.55, 0)
+    m = access.AccessMap([tiny, beach, boat_ramp], [LOOP, WAY_OUT], [LOOP, WAY_OUT],
+                         sizes=[290, 935, 7000])
+    assert m.stop_for(*PLACE, rings=CAMPGROUND)[:2] == pytest.approx(boat_ramp)
+
+
+def test_lot_across_the_water_is_not_the_campgrounds():
+    m = access.AccessMap([_at(0.55, 0)], [LOOP], [LOOP], sizes=[7000])
+    assert m.stop_for(*PLACE, rings=CAMPGROUND)[:2] == pytest.approx(_at(0.1, 0))
 
 
 def test_campground_without_a_lot_uses_its_own_road():
@@ -178,7 +194,7 @@ def test_open_lot_is_preferred_to_a_closer_gated_one():
 def test_real_lot_beats_roadside_spaces_unless_much_farther(roadside_at, expected):
     trail = _line((0, 0), (roadside_at, 0), (0.95, 0))
     m = access.AccessMap([_at(roadside_at, 0), _at(0.95, 0)], [FAR_ROAD], [trail],
-                         minor=[True, False])
+                         sizes=[0, 1000])
     assert m.stop_for(*PLACE)[2] == pytest.approx(expected, abs=0.01)
 
 
@@ -187,14 +203,14 @@ def test_place_near_but_not_on_a_road_uses_a_short_trail_from_a_real_lot():
     near_road, on_road = _line((-0.08, -1), (-0.08, 1)), _line((0, -1), (0, 1))
     assert access.AccessMap([lot], [near_road], [trail]).stop_for(*PLACE)[2] == pytest.approx(0.3, abs=0.01)
     assert access.AccessMap([lot], [on_road], [trail]).stop_for(*PLACE)[:2] == pytest.approx(PLACE)
-    roadside = access.AccessMap([lot], [near_road], [trail], minor=[True]).stop_for(*PLACE)
+    roadside = access.AccessMap([lot], [near_road], [trail], sizes=[0]).stop_for(*PLACE)
     assert roadside[:2] == pytest.approx(_at(-0.08, 0))
 
 
 def test_roadside_spaces_do_not_beat_the_real_lot_beside_them():
     spaces, lot = _at(0.09, 0), _at(-0.39, 0)
     m = access.AccessMap([spaces, lot], [FAR_ROAD], [_line((0.09, 0), (0, 0), (-0.39, 0))],
-                         minor=[True, False])
+                         sizes=[0, 1000])
     assert m.stop_for(*PLACE)[:2] == pytest.approx(lot)
 
 
@@ -204,13 +220,12 @@ def _rectangle(width_miles, height_miles):
 
 
 @pytest.mark.parametrize("tags,outline,expected", [
-    ({"parking": "street_side"}, (), True),
-    ({"parking": "surface"}, (), False),
-    ({}, _rectangle(0.03, 0.03), False),        # 48 x 48 m
-    ({}, _rectangle(0.01, 0.005), True),        # 16 x 8 m
+    ({"parking": "street_side"}, _rectangle(0.03, 0.03), 0),
+    ({"parking": "surface"}, (), access.MINOR_LOT_M2),
+    ({}, _rectangle(0.03, 0.03), 2331),         # 48 x 48 m
 ])
-def test_is_minor_lot(tags, outline, expected):
-    assert access.is_minor_lot(tags, outline) is expected
+def test_lot_size(tags, outline, expected):
+    assert access.lot_size(tags, outline) == pytest.approx(expected, rel=0.01)
 
 
 def test_split_cuts_a_way_at_its_gate():

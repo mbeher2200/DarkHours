@@ -2,7 +2,7 @@
 Work out where to park for each OpenStreetMap place. Used by osm_poi_builder.py.
 
 For every place the answer is a real spot on the ground, a lot or a point on a road:
-  - in an area (a campground, a park): the lot or road nearest its middle;
+  - in an area (a campground, a park): its main lot, else its road;
   - drive-up: a public lot or a public road is within DRIVE_UP_MILES;
   - a short walk: a public lot within MAX_WALK_MILES along mapped roads and trails;
   - None: no legal way to get close by car, so the place is left out of the index.
@@ -32,6 +32,8 @@ NO_TRAIL_MILES = 0.25
 # Roadside spaces and tiny lots lose to a real lot unless they save this much walking.
 MINOR_LOT_PENALTY_MILES = 0.5
 MINOR_LOT_M2 = 300                  # about ten spaces with their aisle
+# How far outside a campground or park its main lot may be.
+AREA_LOT_MILES = 0.25
 # How far a place or a lot may sit from the mapped network and still be joined to it.
 SNAP_PLACE_MILES, SNAP_LOT_MILES = 0.15, 0.08
 # A road network smaller than this is cut off from the rest: a ferry-only island or a gated
@@ -69,15 +71,16 @@ def is_public_lot(tags) -> bool:
             and not closes_at_sunset(tags))
 
 
-def is_minor_lot(tags, outline=()) -> bool:
-    """Roadside spaces, or a lot whose mapped outline is tiny."""
+def lot_size(tags, outline=()) -> float:
+    """Square metres. Roadside spaces count as 0, and a lot mapped as a point as the smallest
+    real lot."""
     if tags.get("parking") in _ROADSIDE_PARKING:
-        return True
+        return 0.0
     if len(outline) < 4:
-        return False
+        return float(MINOR_LOT_M2)
     metres = np.array([_LAT_MILES, _lon_miles(outline[0][0])]) * 1609.34
     y, x = ((np.array(outline) - outline[0]) * metres).T
-    return bool(abs(np.dot(x[:-1], y[1:]) - np.dot(x[1:], y[:-1])) / 2 < MINOR_LOT_M2)
+    return float(abs(np.dot(x[:-1], y[1:]) - np.dot(x[1:], y[:-1])) / 2)
 
 
 def is_signed_open(tags) -> bool:
@@ -171,13 +174,14 @@ def _inside(lat: float, lon: float, rings) -> bool:
 class AccessMap:
     """Public lots, drivable roads and walkable ways near a set of places."""
 
-    def __init__(self, lots, roads, walks, gated_roads=(), minor=None):
+    def __init__(self, lots, roads, walks, gated_roads=(), sizes=None):
         """lots: (n, 2) lat/lon. The rest are lists of (n, 2) lat/lon polylines.
-        `gated_roads` can only be reached through a gate. `minor`: bool per lot, see
-        is_minor_lot."""
+        `gated_roads` can only be reached through a gate. `sizes`: m² per lot, see
+        lot_size."""
         self.lots = np.asarray(lots, dtype=np.float64).reshape(-1, 2)
-        self.minor = (np.zeros(len(self.lots), bool) if minor is None
-                      else np.asarray(minor, dtype=bool))
+        self.sizes = (np.full(len(self.lots), float(MINOR_LOT_M2)) if sizes is None
+                      else np.asarray(sizes, dtype=np.float64))
+        self.minor = self.sizes < MINOR_LOT_M2
         self._open, self._gated = _Segments(roads), _Segments(gated_roads)
         self._walks = [w for w in walks if len(w) > 1]
         self._boxes = np.array(
@@ -257,24 +261,42 @@ class AccessMap:
         return best[1:] if best else None
 
     def _stop_in_area(self, lat: float, lon: float, rings, road_limit: float) -> "tuple | None":
-        """The lot, else the road, closest to the middle of an area and in it or at its edge."""
-        edge = _Segments([np.asarray(r, dtype=np.float64) for r in rings])
+        """The main lot of an area, else its road.
 
-        def belongs(point, limit) -> bool:
-            return _inside(*point, rings) or edge.miles(*point) <= limit
-
-        reach = 0.2 + max(np.hypot((r[:, 0] - lat) * _LAT_MILES, (r[:, 1] - lon) * _lon_miles(lat)).max()
-                          for r in (np.asarray(r, dtype=np.float64) for r in rings))
-        lots = [k for _d, k in self._lots_near(lat, lon, min(reach, 3.0))
-                if belongs(self.lots[k], ON_THE_ROAD_MILES)]
-        lots.sort(key=lambda k: bool(self.minor[k]))            # stable: nearest real lot first
+        The main lot is the largest one in the area. With none inside, it is the largest within
+        AREA_LOT_MILES that connects to the area's road: a campground's day-use lot is often
+        mapped just outside it.
+        """
+        rings = [np.asarray(r, dtype=np.float64) for r in rings]
+        edge = _Segments(rings)
+        scale = np.array([_LAT_MILES, _lon_miles(lat)])
+        reach = max(np.hypot(*((r - (lat, lon)) * scale).T).max() for r in rings)
+        near = [k for _d, k in self._lots_near(lat, lon, min(reach + AREA_LOT_MILES, 3.0))]
+        inside = {k for k in near if _inside(*self.lots[k], rings)}
+        beside = {k for k in near if k not in inside and edge.miles(*self.lots[k]) <= AREA_LOT_MILES}
         for behind in (False, True):
-            for k in lots:
-                if self.behind_gate(*self.lots[k]) is behind:
-                    return (*self.lots[k], 0.0, behind)
             miles, *spot = (self._gated if behind else self._open).nearest(lat, lon)
-            if miles < math.inf and belongs(spot, road_limit):
+            has_road = miles < math.inf and (
+                _inside(*spot, rings) or edge.miles(*spot) <= road_limit)
+
+            def main_lot(rows, linked: bool) -> "int | None":
+                rows = [k for k in rows if self.behind_gate(*self.lots[k]) is behind]
+                for k in sorted(rows, key=lambda k: -self.sizes[k]):
+                    if not linked or (has_road and self._walk_to_lot(*spot, [(0.0, k)])):
+                        return k
+                return None
+
+            real = [k for k in inside if not self.minor[k]]
+            k = main_lot(real, False)
+            if k is None:
+                k = main_lot([k for k in beside if not self.minor[k]], True)
+            if k is not None:
+                return (*self.lots[k], 0.0, behind)
+            if has_road:
                 return (*spot, 0.0, behind)
+            k = main_lot(inside, False)
+            if k is not None:
+                return (*self.lots[k], 0.0, behind)
         return None
 
     def stop_for(self, lat: float, lon: float, rings=(),
@@ -347,7 +369,7 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
 
     near = {(i + di, j + dj) for i, j in {bucket(*p) for p in places}
             for di in (-1, 0, 1) for dj in (-1, 0, 1)}
-    lots, minor, walks = [], [], []
+    lots, sizes, walks = [], [], []
     roads, road_ids = [], []
     pending, openable = [], set()       # ways that meet a barrier; gates on a road signed open
     barriers: dict = {}                             # node ref → barrier_kind
@@ -376,7 +398,7 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
                 barriers[obj.id] = kind
             if is_public_lot(tags) and bucket(obj.lat, obj.lon) in near:
                 lots.append((obj.lat, obj.lon))
-                minor.append(is_minor_lot(tags))
+                sizes.append(lot_size(tags))
             continue
         if not obj.is_way():
             continue
@@ -391,7 +413,7 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
             lat, lon = (sum(c) / len(line) for c in zip(*line))
             if bucket(lat, lon) in near:
                 lots.append((lat, lon))
-                minor.append(is_minor_lot(tags, line))
+                sizes.append(lot_size(tags, line))
             continue
         close = any(bucket(*p) in near for p in line)
         if walkable and close:
@@ -410,7 +432,7 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
         for part_ids, shape, ends in _split(ids, line, barriers):
             add_road(part_ids, shape, [r for r in ends if barriers[r] == "gate"], close)
     if not roads:
-        return AccessMap(lots, [], walks, minor=minor)
+        return AccessMap(lots, [], walks, sizes=sizes)
 
     refs, owner = np.array(refs, dtype=np.int64), np.array(owner, dtype=np.int64)
     in_open = _connected_ways(owner, refs, n_parts)
@@ -423,4 +445,4 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
     linked = _Segments(opened + gated)
     served = [linked.miles(*p) <= cut_off.miles(*p) for p in lots]
     return AccessMap([p for p, ok in zip(lots, served) if ok], opened, walks, gated,
-                     [m for m, ok in zip(minor, served) if ok])
+                     [m for m, ok in zip(sizes, served) if ok])
