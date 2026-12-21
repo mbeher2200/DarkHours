@@ -69,7 +69,8 @@ The query-time dark-mask drops bright POIs, but storing them still bloats the co
 So the builder filters up front:
 - **`_is_usable_name`** — rejects junk names (fewer than 3 letters, mile markers, `unknown`/`unnamed`,
   and `closed` — kills the OSM `"9"`, `"Mile 1.3"` and `"… (Closed)"` cases).
-- **`_is_open`** — drops `access=no/private`, scout, group-only and `disused`/`abandoned` POIs (lifecycle-prefixed
+- **`_is_open`** — drops `access=no/private`, scout, group-only, `disused`/`abandoned` POIs and
+  ones whose opening hours end at sunset or dusk (lifecycle-prefixed
   tags like `disused:amenity=…` never match the exact-key `KeyFilter` in the first place).
 - **Dark prefilter (`DARK_KEEP_BORTLE = 4`)** — `find_nearby`'s dark threshold is always
   Bortle ≤3, so a POI in a brighter area can *never* be a result. The builder samples the
@@ -94,14 +95,21 @@ Each POI gets one of these at build time:
 | Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
 | Dropped | None of the above | Not in the index |
 
-- Public lot: `amenity=parking`, named or not, without a restrictive `access` tag.
+A lot or road that can only be reached through a gate counts for `camp_site` and `caravan_site`
+only, and only when nothing in the open does. Those are stored as gated, and results show
+"Gated road".
+
+- Public lot: `amenity=parking`, named or not, without a restrictive `access` tag or hours
+  that end at sunset.
 - Public road: excludes driveways and private roads. A `highway=track` counts when it is tagged
   open to vehicles, or named (and not a "trail").
+- Gate: a `barrier` node on the road (`gate`, `lift_gate`, `swing_gate`, `sliding_gate`,
+  `chain`). A gate tagged private or locked, a bollard or a block closes the road outright.
 - Roads and lots on a network of fewer than 300 connected ways do not count (ferry-only islands, gated bases).
 - The access test runs before the one-POI-per-cell dedup.
 
 `_aws_drive_times` and the web directions link go to the lot when there is one. Results carry
-`park_lat`, `park_lon` and `walk_miles`.
+`park_lat`, `park_lon`, `walk_miles` and `gated`.
 
 ## File format (`np.savez_compressed`)
 
@@ -115,6 +123,7 @@ Each POI gets one of these at build time:
 | `poi_types` | uint8 | index into `_POI_TYPE_LABELS` |
 | `stop_lats`, `stop_lons` | float32 | where to park; NaN = drive to the POI itself |
 | `walk_miles` | float32 | walk from the parking spot, 2 decimals |
+| `gated` | bool | the road in has a gate |
 
 > **Why store coordinates** (unlike PAD-US, which is cell→name only): the POI *is* the
 > routing destination, so we keep its real lat/lon. A res-7 cell center can be ~3 km off

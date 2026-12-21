@@ -203,6 +203,8 @@ def _is_open(tags) -> bool:
     # Scout camps and group-only sites are not open to a visitor who turns up.
     if tags.get("scout") == "yes" or tags.get("group_only") == "yes":
         return False
+    if poi_access.closes_at_sunset(tags):
+        return False
     return not (tags.get("disused") or tags.get("abandoned"))
 
 
@@ -288,8 +290,8 @@ def _area_center(area) -> "tuple[float, float] | None":
 def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) -> dict:
     """Write the columnar .npz. Inputs are parallel sequences (one entry per cell):
     `cells` uint64-able, `lats`/`lons` floats, `names` strings, `poi_types` uint8 codes.
-    `stops` is one (lat, lon, walk_miles) per entry from poi_access; lat and lon are None (or
-    NaN) when you can drive to the POI itself. Omitted entirely when None.
+    `stops` is one (lat, lon, walk_miles, gated) per entry from poi_access; lat and lon are None
+    (or NaN) when you can drive to the POI itself. Omitted entirely when None.
     Sorts ascending by cell (the reader binary-search-guards) and dictionary-encodes names
     (mirrors scripts/convert_padus_parquet_to_npz.encode_padus_npz). Returns a stats dict.
     """
@@ -300,9 +302,10 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) ->
     names = ["" if n is None else str(n) for n in names]
     extra = {}
     if stops is not None:
-        table = np.array(stops, dtype=np.float32).reshape(-1, 3)    # None → NaN
+        table = np.array(stops, dtype=np.float32).reshape(-1, 4)    # None → NaN
         table[:, 2] = np.round(table[:, 2], 2)
-        extra = {"stop_lats": table[:, 0], "stop_lons": table[:, 1], "walk_miles": table[:, 2]}
+        extra = {"stop_lats": table[:, 0], "stop_lons": table[:, 1], "walk_miles": table[:, 2],
+                 "gated": table[:, 3] == 1}
 
     # Sort all columns ascending by cell so the runtime loader can np.searchsorted.
     if cells.size and not bool(np.all(cells[:-1] <= cells[1:])):
@@ -328,13 +331,14 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) ->
 
 
 def read_poi_npz(path) -> dict:
-    """Columns of an index file, with `names` decoded and `stops` as an (n, 3) array or None."""
+    """Columns of an index file, with `names` decoded and `stops` as an (n, 4) array or None."""
     with np.load(path) as npz:
         col = {k: npz[k] for k in npz.files}
     uniq = col["names_blob"].tobytes().decode("utf-8").split("\x00")
     col["names"] = [uniq[c] for c in col["name_codes"]]
-    col["stops"] = (np.column_stack([col[k] for k in ("stop_lats", "stop_lons", "walk_miles")])
-                    if "stop_lats" in col else None)
+    col["stops"] = (
+        np.column_stack([col[k] for k in ("stop_lats", "stop_lons", "walk_miles", "gated")])
+        if "stop_lats" in col else None)
     return col
 
 
@@ -475,22 +479,26 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     # cell → (priority, lat, lon, name, type_code, stop). One POI per H3 cell: best type wins
     # among those you can reach, so an unreachable POI never hides a reachable one.
     best: dict[int, tuple] = {}
-    n_walk = n_unreachable = 0
+    n_walk = n_gated = n_unreachable = 0
     for rank, lat, lon, name, code, outline in kept:
         ptype = POI_TYPE_LABELS[code]
         if ptype == "parking":
-            stop = poi_access.lot_stop(lat, lon)
+            stop = access.lot_stop(lat, lon)
         else:
-            stop = access.stop_for(lat, lon, outline, poi_access.RV_PARK_MILES
-                                   if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
+            stop = access.stop_for(
+                lat, lon, outline, gates_ok=ptype in ("camp_site", "caravan_site"),
+                road_limit=poi_access.RV_PARK_MILES if ptype == "caravan_site"
+                else poi_access.DRIVE_UP_MILES)
         if stop is None:
             n_unreachable += 1
             continue
         n_walk += stop[2] > poi_access.DRIVE_UP_MILES
+        n_gated += stop[3]
         cell = h3.str_to_int(h3.latlng_to_cell(lat, lon, RESOLUTION))
         if cell not in best or rank < best[cell][0]:
             best[cell] = (rank, lat, lon, name, code, stop)
     print(f"  {len(kept) - n_unreachable - n_walk:,} drive-up, {n_walk:,} a short walk, "
+          f"{n_gated:,} of them campgrounds behind a gate; "
           f"{n_unreachable:,} dropped (no public road or lot in reach)")
 
     try:

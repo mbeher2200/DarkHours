@@ -2059,8 +2059,9 @@ class _PoiIndex:
         self.name_codes = name_codes    # np.ndarray[uint32], index into names, aligned
         self.names = names              # list[str], unique names (dictionary values)
         self.poi_types = poi_types      # np.ndarray[uint8], index into _POI_TYPE_LABELS
-        # (n, 3) float32: where to park (lat, lon; NaN = drive to the POI itself) and the walk
-        # from there in miles. None when the index file predates parking data.
+        # (n, 4) float32: where to park (lat, lon; NaN = drive to the POI itself), the walk from
+        # there in miles, and 1 if the road in has a gate. None when the index file predates
+        # parking data.
         self.stops = stops
 
 
@@ -2096,7 +2097,8 @@ def _load_poi_h3_index() -> "_PoiIndex | None":
             name_codes = npz["name_codes"].astype(np.uint32, copy=False)
             poi_types  = npz["poi_types"].astype(np.uint8, copy=False)
             names_blob = npz["names_blob"].tobytes()
-            stops = (np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"]])
+            stops = (np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"],
+                                      npz["gated"]])
                      if "stop_lats" in npz.files else None)
         names = names_blob.decode("utf-8").split("\x00") if names_blob else []
         _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types, stops)
@@ -2180,11 +2182,12 @@ def _extract_poi_candidates(
 
 
 def _parking_fields(poi_index: "_PoiIndex", i: int) -> dict:
-    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown."""
-    lat, lon, walk = ((None, None, None) if poi_index.stops is None
-                      else (None if v != v else float(v) for v in poi_index.stops[i]))
+    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown,
+    and gated, True when the road in has a gate."""
+    lat, lon, walk, gated = ((None, None, None, None) if poi_index.stops is None
+                             else (None if v != v else float(v) for v in poi_index.stops[i]))
     return {"park_lat": lat, "park_lon": lon,
-            "walk_miles": None if walk is None else round(walk, 2)}
+            "walk_miles": None if walk is None else round(walk, 2), "gated": bool(gated)}
 
 
 def _poi_h3_lookup(
@@ -3014,6 +3017,10 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
                 c["drive_miles"] = None
                 c["warnings"] = []
                 c["tail_miles"] = None
+
+    for c in needs_drive:
+        if c.get("gated"):
+            c["warnings"] = [*(c["warnings"] or []), "Gated road"]
 
     _funnel["results_final"] = len(dark_clusters)
     _funnel["best_available"] = best_available is not None

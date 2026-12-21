@@ -56,6 +56,9 @@ def test_is_drivable(tags, expected):
     ({"amenity": "parking", "access": "private"}, False),
     ({"amenity": "parking", "access": "customers"}, False),
     ({"amenity": "cafe"}, False),
+    ({"amenity": "parking", "opening_hours": "sunrise-sunset"}, False),
+    ({"amenity": "parking", "opening_hours": "Mo-Su 07:00-(sunset+00:30)"}, False),
+    ({"amenity": "parking", "opening_hours": "24/7"}, True),
 ])
 def test_is_public_lot(tags, expected):
     assert access.is_public_lot(tags) is expected
@@ -74,13 +77,13 @@ def test_usable_names(name, expected):
 
 def test_place_beside_a_road_is_drive_up():
     m = access.AccessMap([], [_line((0.05, -1), (0.05, 1))], [])
-    assert m.stop_for(*PLACE) == (None, None, 0.0)
+    assert m.stop_for(*PLACE) == (None, None, 0.0, False)
 
 
 def test_edge_of_a_large_campground_counts():
     m = access.AccessMap([], [_line((0.4, -1), (0.4, 1))], [])
     assert m.stop_for(*PLACE) is None
-    assert m.stop_for(*PLACE, outline=[_at(0.35, 0)]) == (None, None, 0.0)
+    assert m.stop_for(*PLACE, outline=[_at(0.35, 0)]) == (None, None, 0.0, False)
 
 
 def test_walk_follows_the_trail_not_the_straight_line():
@@ -89,7 +92,7 @@ def test_walk_follows_the_trail_not_the_straight_line():
     winding = _line((0, 0), (0, 0.8), (0.4, 0.8), (0.4, 0))
     direct = _line((0, 0), (-0.45, 0))
     m = access.AccessMap([near, far], [FAR_ROAD], [winding, direct])
-    lat, lon, walk = m.stop_for(*PLACE)
+    lat, lon, walk, _gated = m.stop_for(*PLACE)
     assert (lat, lon) == pytest.approx(far)
     assert walk == pytest.approx(0.45, abs=0.01)
 
@@ -104,6 +107,57 @@ def test_no_trail_to_the_lot():
 def test_hike_in_place_is_dropped():
     m = access.AccessMap([_at(0.9, 0)], [FAR_ROAD], [_line((0, 0), (0.45, 0.45), (0.9, 0))])
     assert m.stop_for(*PLACE) is None         # 0.9 mi straight, 1.27 mi on the trail
+
+
+@pytest.mark.parametrize("tags,expected", [
+    ({"barrier": "gate"}, "gate"),
+    ({"barrier": "gate", "access": "permissive", "motor_vehicle": "designated"}, "gate"),
+    ({"barrier": "gate", "access": "private"}, "closed"),
+    ({"barrier": "gate", "locked": "yes"}, "closed"),
+    ({"barrier": "bollard"}, "closed"),
+    ({"barrier": "cattle_grid"}, None),
+    ({}, None),
+])
+def test_barrier_kind(tags, expected):
+    assert access.barrier_kind(tags) == expected
+
+
+def test_lot_behind_a_gate_counts_only_for_campgrounds():
+    lot = _at(0.3, 0)
+    m = access.AccessMap([lot], [FAR_ROAD], [_line((0, 0), (0.3, 0))],
+                         gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
+    assert m.stop_for(*PLACE) is None
+    assert m.lot_stop(*lot) is None
+    lat, lon, walk, gated = m.stop_for(*PLACE, gates_ok=True)
+    assert ((lat, lon), walk, gated) == (pytest.approx(lot), pytest.approx(0.3, abs=0.01), True)
+
+
+def test_gated_lot_near_an_open_road_is_still_gated():
+    """A lot just inside the entrance: the public road is close by, but the gate is between."""
+    lot = _at(0.3, 0)
+    m = access.AccessMap([lot], [_line((0.34, -1), (0.34, 1))], [_line((0, 0), (0.3, 0))],
+                         gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
+    assert m.behind_gate(*lot)
+    assert m.stop_for(*PLACE) is None
+
+
+def test_open_lot_is_preferred_to_a_closer_gated_one():
+    gated_lot, open_lot = _at(0.3, 0), _at(-0.6, 0)
+    m = access.AccessMap([gated_lot, open_lot], [_line((-0.6, -1), (-0.6, 1))],
+                         [_line((0.3, 0), (0, 0), (-0.6, 0))],
+                         gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
+    for gates_ok in (False, True):
+        lat, lon, walk, gated = m.stop_for(*PLACE, gates_ok=gates_ok)
+        assert (lat, lon) == pytest.approx(open_lot)
+        assert not gated
+
+
+def test_split_cuts_a_way_at_its_gate():
+    line = [(0, 0), (0, 1), (0, 2), (0, 3)]
+    assert access._split([1, 2, 3, 4], line, {3: "gate"}) == [
+        ([1, 2], line[:3], [3]), ([4], line[2:], [3])]
+    assert access._split([1, 2], line[:2], {}) == [([1, 2], line[:2], [])]
+    assert access._split([1, 3], line[:2], {3: "gate"}) == [([1], line[:2], [3])]
 
 
 def test_roads_on_a_cut_off_island_do_not_count(monkeypatch):
@@ -126,8 +180,8 @@ def _write(path, rows):
     return path
 
 
-SEATS = (20, 34.2501, -84.1350, "Lookout", "viewpoint", (34.2451, -84.1387, 0.7149))
-CAMP = (10, 34.5, -84.5, "Roadside Camp", "camp_site", (None, None, 0.0))
+SEATS = (20, 34.2501, -84.1350, "Lookout", "viewpoint", (34.2451, -84.1387, 0.7149, False))
+CAMP = (10, 34.5, -84.5, "Roadside Camp", "camp_site", (None, None, 0.0, True))
 
 
 @pytest.fixture
@@ -141,7 +195,9 @@ def test_parking_survives_the_round_trip(index):
     by_name = {index.names[int(index.name_codes[i])]: ds._parking_fields(index, i) for i in range(2)}
     assert by_name["Lookout"]["walk_miles"] == 0.71
     assert by_name["Lookout"]["park_lat"] == pytest.approx(34.2451, abs=1e-4)
-    assert by_name["Roadside Camp"] == {"park_lat": None, "park_lon": None, "walk_miles": 0.0}
+    assert by_name["Lookout"]["gated"] is False
+    assert by_name["Roadside Camp"] == {
+        "park_lat": None, "park_lon": None, "walk_miles": 0.0, "gated": True}
 
 
 def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
@@ -151,18 +207,19 @@ def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
     monkeypatch.setenv("PYNIGHTSKY_POI_H3_PATH", str(path))
     index = ds._load_poi_h3_index()
     assert index.stops is None
-    assert ds._parking_fields(index, 0) == {"park_lat": None, "park_lon": None, "walk_miles": None}
+    assert ds._parking_fields(index, 0) == {
+        "park_lat": None, "park_lon": None, "walk_miles": None, "gated": False}
 
 
 def test_merge_keeps_the_better_type_and_its_parking(tmp_path):
-    parking = (20, 34.25, -84.13, "Some Lot", "parking", (34.25, -84.13, 0.0))
+    parking = (20, 34.25, -84.13, "Some Lot", "parking", (34.25, -84.13, 0.0, False))
     a = _write(tmp_path / "a.npz", [parking, CAMP])
     b = _write(tmp_path / "b.npz", [SEATS])
     out = tmp_path / "us.npz"
     assert builder.merge_indexes([a, b], out) == 2
     col = builder.read_poi_npz(out)
     assert col["names"] == ["Roadside Camp", "Lookout"]
-    assert col["stops"][1] == pytest.approx([34.2451, -84.1387, 0.71], abs=1e-4)
+    assert col["stops"][1] == pytest.approx([34.2451, -84.1387, 0.71, 0], abs=1e-4)
 
 
 # ── Results ──────────────────────────────────────────────────────────────────
