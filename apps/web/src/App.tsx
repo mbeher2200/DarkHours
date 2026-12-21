@@ -1107,6 +1107,9 @@ export default function App() {
           Nearby places:{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           {' (ODbL)'}
+          {' · '}Lakes:{' '}
+          <a href="https://www.hydrosheds.org/products/hydrolakes" target="_blank" rel="noreferrer">HydroLAKES</a>
+          {' (CC BY)'}
         </div>
 
         <p className="colophon-tagline">
