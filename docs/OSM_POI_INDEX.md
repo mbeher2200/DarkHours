@@ -124,6 +124,8 @@ A place whose only parking is behind a gate is stored as gated, and results show
 - Gate: a `barrier` node on the road (`gate`, `lift_gate`, `swing_gate`, `sliding_gate`,
   `chain`). A gate tagged private or locked closes the road, unless the road itself is
   tagged open. A bollard or block always does.
+- Gated neighborhood: roads behind a gate with 4 or more differently named `highway=residential`
+  streets (`NEIGHBORHOOD_STREETS`) count as private, whatever the gate's tags.
 - Roads and lots on a network of fewer than 300 connected ways do not count (ferry-only islands, gated bases).
 - The access test runs before the one-POI-per-cell dedup.
 

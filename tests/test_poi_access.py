@@ -297,6 +297,55 @@ def test_split_cuts_a_way_at_its_gate():
     assert access._split([1, 3], line[:2], {3: "gate"}) == [([1], line[:2], [3])]
 
 
+def test_a_gated_neighborhood_is_told_from_a_gated_park(monkeypatch):
+    monkeypatch.setattr(access, "NEIGHBORHOOD_STREETS", 3)
+    # Pocket 1: three named streets behind a gate. Pocket 2: one street, named twice, and a
+    # park road. Pocket 3: three named streets, but in the open.
+    label = [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    behind = [True] * 6 + [False] * 3
+    streets = ["Owl Court", "Fern Lane", "Elm Way", "Park Road", "Park Road", None,
+               "Ash Court", "Oak Lane", "Bay Way"]
+    assert access._gated_neighborhoods(label, behind, streets).tolist() == [True] * 3 + [False] * 6
+
+
+def _osm_file(path, streets):
+    """A public road, a gate, then `streets` (one residential way each) to a lot at the end."""
+    nodes = [(k + 1, 0.0, -0.3 * k) for k in range(7)]
+    nodes += [(10 + k, 0.0, -2.5 - 0.5 * k) for k in range(len(streets) + 1)]
+    xml = ['<?xml version="1.0"?><osm version="0.6">']
+    for ref, north, east in nodes:
+        lat, lon = _at(north, east)
+        tag = '<tag k="barrier" v="gate"/>' if ref == 10 else ""
+        xml.append(f'<node id="{ref}" version="1" lat="{lat:.7f}" lon="{lon:.7f}">{tag}</node>')
+    lat, lon = _at(0.02, -2.5 - 0.5 * len(streets))
+    xml.append(f'<node id="99" version="1" lat="{lat:.7f}" lon="{lon:.7f}">'
+               '<tag k="amenity" v="parking"/></node>')
+    ways = [((k + 1, k + 2), "tertiary", None) for k in range(5)] + [((6, 7, 10), "service", None)]
+    ways += [((10 + k, 11 + k), "residential", name) for k, name in enumerate(streets)]
+    for k, (refs, kind, name) in enumerate(ways):
+        nd = "".join(f'<nd ref="{r}"/>' for r in refs)
+        tags = f'<tag k="highway" v="{kind}"/>' + (f'<tag k="name" v="{name}"/>' if name else "")
+        xml.append(f'<way id="{k + 1}" version="1">{nd}{tags}</way>')
+    path.write_text("".join(xml) + "</osm>")
+    return str(path), _at(0.02, -2.5 - 0.5 * len(streets))
+
+
+@pytest.mark.parametrize("streets,kept", [
+    (["Owl Court", "Fern Lane", "Elm Way", "Ash Drive"], False),
+    (["Park Road", "Park Road", "Lake Road", "Lake Road"], True),
+])
+def test_lot_in_a_gated_neighborhood_is_left_out(tmp_path, monkeypatch, streets, kept):
+    pytest.importorskip("osmium")
+    pytest.importorskip("scipy")
+    monkeypatch.setattr(access, "MIN_NETWORK_WAYS", 6)     # the public side has 6 ways
+    pbf, lot = _osm_file(tmp_path / "t.osm", streets)
+    m = access.load_access_map(pbf, [lot])
+    stop = m.stop_for(*lot)
+    assert (stop is not None) is kept
+    if kept:
+        assert stop[3] is True
+
+
 def test_roads_on_a_cut_off_island_do_not_count(monkeypatch):
     pytest.importorskip("scipy")
     monkeypatch.setattr(access, "MIN_NETWORK_WAYS", 3)

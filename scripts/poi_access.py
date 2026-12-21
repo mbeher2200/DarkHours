@@ -9,7 +9,7 @@ For every place the answer is a real spot on the ground, a lot or a point on a r
 
 A real parking lot is preferred to a few roadside spaces, and an open road to a gated one.
 Places whose only parking is behind a gate are kept and marked, since the map rarely says when
-a gate is shut.
+a gate is shut. A gate into a neighborhood (NEIGHBORHOOD_STREETS) counts as private.
 
 Build time only. Needs numpy, scipy and osmium (requirements-build.txt).
 """
@@ -41,6 +41,9 @@ SNAP_PLACE_MILES, SNAP_LOT_MILES = 0.15, 0.08
 # A road network smaller than this is cut off from the rest: a ferry-only island or a gated
 # base. In Georgia the largest are 266 (Robins AFB) and 127 (Sapelo Island).
 MIN_NETWORK_WAYS = 300
+# Behind a gate, this many differently named residential streets is a gated neighborhood, even
+# when its gate is not tagged private. In Georgia no park behind a gate has more than two.
+NEIGHBORHOOD_STREETS = 4
 
 _CLOSED = frozenset({"private", "no", "customers", "permit", "residents", "employees",
                      "delivery", "military", "agricultural", "forestry", "emergency"})
@@ -390,15 +393,30 @@ class AccessMap:
         return None
 
 
-def _connected_ways(way_of_ref, refs, n_ways: int) -> "np.ndarray":
-    """Bool per way: part of a road network with at least MIN_NETWORK_WAYS ways."""
+def _network_labels(way_of_ref, refs, n_ways: int) -> "np.ndarray":
+    """Per way, a number naming the road network it is part of."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     uniq, node = np.unique(refs, return_inverse=True)
     size = n_ways + uniq.size
     graph = coo_matrix((np.ones(refs.size, np.int8), (way_of_ref, n_ways + node)), (size, size))
-    label = connected_components(graph, directed=False)[1][:n_ways]
+    return connected_components(graph, directed=False)[1][:n_ways]
+
+
+def _connected_ways(way_of_ref, refs, n_ways: int) -> "np.ndarray":
+    """Bool per way: part of a road network with at least MIN_NETWORK_WAYS ways."""
+    label = _network_labels(way_of_ref, refs, n_ways)
     return np.bincount(label)[label] >= MIN_NETWORK_WAYS
+
+
+def _gated_neighborhoods(label, behind, streets) -> "np.ndarray":
+    """Bool per way: behind a gate, in a pocket of road (one `label`) with NEIGHBORHOOD_STREETS
+    or more differently named residential streets. `streets`: the name of each residential way,
+    else None."""
+    label, behind = np.asarray(label), np.asarray(behind, dtype=bool)
+    named = {(int(n), s) for n, s, b in zip(label, streets, behind) if b and s}
+    count = collections.Counter(n for n, _s in named)
+    return behind & np.isin(label, [n for n, k in count.items() if k >= NEIGHBORHOOD_STREETS])
 
 
 def _split(refs, line, barriers) -> list:
@@ -426,7 +444,7 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
     near = {(i + di, j + dj) for i, j in {bucket(*p) for p in places}
             for di in (-1, 0, 1) for dj in (-1, 0, 1)}
     lots, sizes, walks, private = [], [], [], []
-    roads, road_ids, is_aisle = [], [], []
+    roads, road_ids, is_aisle, streets = [], [], [], []
     pending, openable = [], set()       # ways that meet a barrier; gates on a road signed open
     barriers: dict = {}                             # node ref → barrier_kind
     refs, owner = array.array("q"), array.array("q")
@@ -434,8 +452,9 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
     shut_refs, shut_owner = [], []                  # links through a barrier that never opens
     n_parts = 0
 
-    def add_road(part_ids, shape, ends, close, aisle):
+    def add_road(part_ids, shape, ends, close, aisle, street):
         nonlocal n_parts
+        streets.append(street)
         for ref in ends:
             is_gate = barriers[ref] == "gate"
             (gate_refs if is_gate else shut_refs).append(ref)
@@ -483,17 +502,18 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
         if drivable:                    # every road counts toward connectivity
             ids = [r for r, _p in nodes]
             aisle = tags.get("highway") == "service"
+            street = tags.get("name") if tags.get("highway") == "residential" else None
             met = [r for r in ids if r in barriers]
             if not met:
-                add_road(ids, line, (), close, aisle)
+                add_road(ids, line, (), close, aisle, street)
                 continue
-            pending.append((ids, line, close, aisle))
+            pending.append((ids, line, close, aisle, street))
             if is_signed_open(tags):
                 openable.update(r for r in met if barriers[r] == "closed")
     barriers.update(dict.fromkeys(openable, "gate"))
-    for ids, line, close, aisle in pending:
+    for ids, line, close, aisle, street in pending:
         for part_ids, shape, ends in _split(ids, line, barriers):
-            add_road(part_ids, shape, ends, close, aisle)
+            add_road(part_ids, shape, ends, close, aisle, street)
     if not roads:
         return AccessMap([], [], walks)
 
@@ -503,7 +523,10 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
         return _connected_ways(np.append(owner, np.array(more_owner, dtype=np.int64)),
                                np.append(refs, np.array(more_refs, dtype=np.int64)), n_parts)
 
-    in_open, in_reach = network([], []), network(gate_owner, gate_refs)
+    label = _network_labels(owner, refs, n_parts)
+    in_open = np.bincount(label)[label] >= MIN_NETWORK_WAYS
+    in_reach = network(gate_owner, gate_refs)
+    in_reach &= ~_gated_neighborhoods(label, in_reach & ~in_open, streets)
     in_all = network(gate_owner + shut_owner, gate_refs + shut_refs)
     split = [(w, in_open[i], in_reach[i]) for w, i in zip(roads, road_ids)]
     opened = [w for w, o, _r in split if o]
