@@ -1,4 +1,4 @@
-"""Large-lake filtering: no search result in open water, shorelines and islands kept.
+"""Lake filtering: no search result in open water, shorelines and islands kept.
 
 Offline. Uses the committed cache/lake_mask.npz and cache/osm_pois.npz, plus small synthetic
 lakes for the builder (scripts/build_lake_mask.py).
@@ -32,6 +32,9 @@ OPEN_WATER = {
     "Lake Superior": (47.5, -87.5),
     "Great Salt Lake": (41.1, -112.5),
     "Lake Tahoe": (39.1, -120.04),
+    "Lake Lanier arm": (34.16875, -84.05625),
+    "Lake Lanier near shore": (34.17292, -84.05625),    # cell is part land, center is water
+    "Lake Allatoona": (34.13542, -84.62292),            # 36 km² reservoir
     "Lake Victoria": (-1.0, 33.0),
 }
 LAND = {
@@ -41,7 +44,6 @@ LAND = {
     "Mackinac Island": (45.86, -84.63),
     "Isle Royale": (48.0, -88.9),
     "South Bass Island": (41.65, -82.82),
-    "Rattlesnake Island": (41.6797, -82.8467),
     "Washington Island": (45.38, -86.92),
     "Antelope Island": (40.96, -112.21),
     "Wizard Island": (42.938, -122.147),
@@ -142,7 +144,7 @@ def test_index_keeps_shoreline_and_island_places():
     assert {
         "McLaren Campground", "Goose Egg Island", "Perry's Lookout", "Lime Kiln Dock",
         "Kewaunee Pierhead Light", "Tookers Island", "Singer Castle",
-        "Granite Island Lighthouse",
+        "Granite Island Lighthouse", "Rattlesnake Island Lighthouse",
     } <= names
     assert not {"Kate Kelly Shipwreck", "Stannard Rock Lighthouse"} & names
 
@@ -150,9 +152,10 @@ def test_index_keeps_shoreline_and_island_places():
 @pytest.mark.parametrize("name,lat,lon,dropped", [
     ("Kate Kelly Shipwreck", 42.7833, -87.7323, True),
     ("Stannard Rock Lighthouse", 47.1832, -87.2253, True),
-    ("McLaren Campground", 44.9888, -74.9670, False),       # all-lake cell, land < 1 km away
+    ("McLaren Campground", 44.9888, -74.9670, False),       # lake cell, land < 1 km away
     ("Breakwater Light", 46.5741, -87.3746, False),
     ("Singer Castle", 44.4522, -75.8122, False),            # listed island
+    ("Rattlesnake Island Lighthouse", 41.6797, -82.8467, False),
     ("Mackinac Island", 45.86, -84.63, False),
 ])
 def test_poi_builder_open_water_rule(name, lat, lon, dropped):
@@ -172,14 +175,14 @@ def _cells(rings):
     return {(int(s) // 86400, int(s) % 86400 + k) for s, n in zip(starts, lengths) for k in range(n)}
 
 
-def test_rasterize_keeps_whole_cells_and_leaves_the_island_out():
+def test_rasterize_keeps_cells_centered_on_water_and_leaves_the_island_out():
     cell = 1 / 240
-    # A lake 10 x 10 cells, offset by 0.4 of a cell, with an island inside one cell.
+    # A lake 10 x 10 cells, offset by 0.4 of a cell, with an island on one cell center.
     west, north = -90.0 + 0.4 * cell, 45.0 - 0.4 * cell
     lake = _box(west, north - 10 * cell, west + 10 * cell, north)
     island = _box(-90.0 + 5.2 * cell, 45.0 - 5.8 * cell, -90.0 + 5.8 * cell, 45.0 - 5.2 * cell)
     row, col = 30 * 240, 90 * 240
-    inner = {(row + r, col + c) for r in range(1, 10) for c in range(1, 10)}
+    inner = {(row + r, col + c) for r in range(10) for c in range(10)}
     assert _cells([lake]) == inner
     assert _cells([lake, island]) == inner - {(row + 5, col + 5)}
 
@@ -201,7 +204,10 @@ def test_encode_load_roundtrip(tmp_path, monkeypatch):
 
 
 def test_select_lakes_skips_small_shallow_and_listed_dry_lakes():
-    ids = np.array([1, 2, 3, 793])
-    areas = np.array([500.0, 20.0, 500.0, 486.5])
-    depths = np.array([10.0, 10.0, 0.3, 6.0])
-    assert build_lake_mask.select_lakes(ids, areas, depths).tolist() == [True, False, False, False]
+    #                 lake   small  flat   listed  playa  reservoir
+    ids = np.array([1, 2, 3, 793, 4, 5])
+    areas = np.array([500.0, 5.0, 500.0, 486.5, 20.0, 20.0])
+    depths = np.array([10.0, 10.0, 0.3, 6.0, 2.0, 2.0])
+    types = np.array([1, 1, 1, 1, 1, 2])
+    assert build_lake_mask.select_lakes(ids, areas, depths, types).tolist() == [
+        True, False, False, False, False, True]

@@ -659,7 +659,7 @@ _POI_H3_FILENAME = "osm_pois.npz"
 _POI_UNAVAILABLE = object()     # singleton: tried to load, file missing or unreadable
 _poi_h3_cache: "object | None" = None  # None = not yet attempted
 
-# Large-lake mask — module-level lazy-load cache, same pattern as the indexes above.
+# Lake mask — module-level lazy-load cache, same pattern as the indexes above.
 # Built by scripts/build_lake_mask.py. See docs/LAKE_MASK.md.
 _LAKE_MASK_FILENAME = "lake_mask.npz"
 _LAKE_MASK_UNAVAILABLE = object()   # singleton: tried to load, file missing or unreadable
@@ -1400,10 +1400,10 @@ def _extract_dark_sky_candidates(
         if poi_candidates:
             return poi_candidates
 
-    # ── Large lakes ───────────────────────────────────────────────────────────
+    # ── Lakes ─────────────────────────────────────────────────────────────────
     # _glm.is_land() is ocean-only: it calls the Great Lakes land. Applied to raw pixels
     # only. POIs are cleared of open-water entries when their index is built, because a
-    # mapped campground or pier on a small island can sit in an all-lake cell.
+    # mapped campground or pier on a small island can sit in a lake cell.
     lake_mask = _load_lake_mask()
     if lake_mask is not None:
         on_shore = ~lake_mask.contains(
@@ -1951,9 +1951,8 @@ def _lake_mask_path() -> "Path | None":
 
 
 class _LakeMask:
-    """Cells that lie entirely on a large lake, as sorted runs of flat indices
-    (row * width + col) on the VIIRS 15-arc-second grid. Islands and shorelines are not
-    in it. See scripts/build_lake_mask.py and docs/LAKE_MASK.md."""
+    """Cells whose center is on a lake, as sorted runs of flat indices (row * width + col)
+    on the VIIRS 15-arc-second grid. See scripts/build_lake_mask.py and docs/LAKE_MASK.md."""
 
     __slots__ = ("starts", "lengths", "west", "north", "per_deg", "width", "height")
 
@@ -1964,7 +1963,7 @@ class _LakeMask:
         self.width, self.height = int(grid[3]), int(grid[4])
 
     def contains(self, lats, lons) -> "np.ndarray":
-        """Bool array: True where the point's cell is all lake."""
+        """Bool array: True where the center of the point's cell is on a lake."""
         import numpy as np
         row = np.floor((self.north - np.asarray(lats, dtype=np.float64)) * self.per_deg)
         col = np.floor((np.asarray(lons, dtype=np.float64) - self.west) * self.per_deg)

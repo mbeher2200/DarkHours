@@ -113,7 +113,7 @@ test/scan use, which is also why `Dockerfile.worker` is in the repo at all):
 - `docs/RASTERIO_REPLACEMENT.md` — the rasterio-free tiled raster grid pipeline.
 - `docs/PADUS_INDEX.md` — PAD-US H3 index: format, build, blacklist rules, regeneration.
 - `docs/OSM_POI_INDEX.md` — routable OSM POI H3 index for POI-first `find_nearby`.
-- `docs/LAKE_MASK.md` — large-lake mask that keeps `find_nearby` results off open inland water.
+- `docs/LAKE_MASK.md` — lake mask that keeps `find_nearby` results off open inland water.
 - `docs/TARGETS.md` — target catalog schema + meteor-shower ZHR decay model.
 - `docs/OBSERVABILITY.md` — CloudWatch dashboard, alarms + SNS notification wiring, log groups,
   and the Application Insights shadow-alarm gap left open on purpose.

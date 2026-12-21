@@ -1,6 +1,6 @@
 # Lake Mask
 
-`cache/lake_mask.npz` lists the 15-arc-second cells that lie entirely on a large lake.
+`cache/lake_mask.npz` lists the 15-arc-second cells whose center is on a lake.
 `find_nearby` uses it to keep search results off open inland water. `global-land-mask`
 covers oceans only and reports the Great Lakes as land.
 
@@ -9,19 +9,20 @@ covers oceans only and reports the Great Lakes as land.
 | Source | HydroLAKES v1.0 polygons (CC BY 4.0) |
 | Builder | `scripts/build_lake_mask.py` (numpy only) |
 | Runtime | `darksky._load_lake_mask`, `darksky._LakeMask.contains` |
-| Size | 1.1 MB on disk, 4.3 MB in memory, 440,910 runs |
+| Size | 2.1 MB on disk, 9.3 MB in memory, 927,558 runs, 13,590 lakes |
 | Shipped in | worker zip, `Dockerfile.worker` |
 | Path override | `PYNIGHTSKY_LAKE_MASK_PATH` |
 | File missing | ocean-only filtering |
 
 ## Which lakes are in it
 
-- Area of 50 km² or more.
+- Area of 10 km² or more.
 - Mean depth of 1 m or more. Shallower records are mostly salt flats (Bonneville, Uyuni).
+- Natural lakes under 50 km²: mean depth of 3 m or more. Excludes small desert playas.
 - Not in `DRY_LAKE_IDS`: usually-dry lakes with a deeper listed value (Sevier, Eyre, Tuz).
 
-A cell is included only if all 8 scanlines through it are water from edge to edge. Cells that
-touch a mapped shoreline or island are not included.
+A cell is included when its center is in water, since the center is the coordinate a raw
+result carries. Shoreline and island cells with their center on land are not included.
 
 ## Where it applies
 
