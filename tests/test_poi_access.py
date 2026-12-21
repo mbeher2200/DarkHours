@@ -114,7 +114,7 @@ def test_hike_in_place_is_dropped():
     ({"barrier": "gate", "access": "permissive", "motor_vehicle": "designated"}, "gate"),
     ({"barrier": "gate", "access": "private"}, "closed"),
     ({"barrier": "gate", "locked": "yes"}, "closed"),
-    ({"barrier": "bollard"}, "closed"),
+    ({"barrier": "bollard"}, "blocked"),
     ({"barrier": "cattle_grid"}, None),
     ({}, None),
 ])
@@ -122,23 +122,21 @@ def test_barrier_kind(tags, expected):
     assert access.barrier_kind(tags) == expected
 
 
-def test_lot_behind_a_gate_counts_only_for_campgrounds():
+def test_lot_behind_a_gate_is_kept_and_marked():
     lot = _at(0.3, 0)
     m = access.AccessMap([lot], [FAR_ROAD], [_line((0, 0), (0.3, 0))],
                          gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
-    assert m.stop_for(*PLACE) is None
-    assert m.lot_stop(*lot) is None
-    lat, lon, walk, gated = m.stop_for(*PLACE, gates_ok=True)
+    assert m.lot_stop(*lot) == (*lot, 0.0, True)
+    lat, lon, walk, gated = m.stop_for(*PLACE)
     assert ((lat, lon), walk, gated) == (pytest.approx(lot), pytest.approx(0.3, abs=0.01), True)
 
 
 def test_gated_lot_near_an_open_road_is_still_gated():
     """A lot just inside the entrance: the public road is close by, but the gate is between."""
     lot = _at(0.3, 0)
-    m = access.AccessMap([lot], [_line((0.34, -1), (0.34, 1))], [_line((0, 0), (0.3, 0))],
+    m = access.AccessMap([lot], [_line((0.34, -1), (0.34, 1))], [],
                          gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
     assert m.behind_gate(*lot)
-    assert m.stop_for(*PLACE) is None
 
 
 def test_open_lot_is_preferred_to_a_closer_gated_one():
@@ -146,10 +144,32 @@ def test_open_lot_is_preferred_to_a_closer_gated_one():
     m = access.AccessMap([gated_lot, open_lot], [_line((-0.6, -1), (-0.6, 1))],
                          [_line((0.3, 0), (0, 0), (-0.6, 0))],
                          gated_roads=[_line((0.3, -0.2), (0.3, 0.2))])
-    for gates_ok in (False, True):
-        lat, lon, walk, gated = m.stop_for(*PLACE, gates_ok=gates_ok)
-        assert (lat, lon) == pytest.approx(open_lot)
-        assert not gated
+    lat, lon, _walk, gated = m.stop_for(*PLACE)
+    assert (lat, lon) == pytest.approx(open_lot)
+    assert not gated
+
+
+@pytest.mark.parametrize("roadside_at,expected", [(0.71, 0.95), (0.3, 0.3)])
+def test_real_lot_beats_roadside_spaces_unless_much_farther(roadside_at, expected):
+    trail = _line((0, 0), (roadside_at, 0), (0.95, 0))
+    m = access.AccessMap([_at(roadside_at, 0), _at(0.95, 0)], [FAR_ROAD], [trail],
+                         minor=[True, False])
+    assert m.stop_for(*PLACE)[2] == pytest.approx(expected, abs=0.01)
+
+
+def _rectangle(width_miles, height_miles):
+    return [tuple(p) for p in _line((0, 0), (0, width_miles), (height_miles, width_miles),
+                                    (height_miles, 0), (0, 0))]
+
+
+@pytest.mark.parametrize("tags,outline,expected", [
+    ({"parking": "street_side"}, (), True),
+    ({"parking": "surface"}, (), False),
+    ({}, _rectangle(0.03, 0.03), False),        # 48 x 48 m
+    ({}, _rectangle(0.01, 0.005), True),        # 16 x 8 m
+])
+def test_is_minor_lot(tags, outline, expected):
+    assert access.is_minor_lot(tags, outline) is expected
 
 
 def test_split_cuts_a_way_at_its_gate():

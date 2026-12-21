@@ -91,20 +91,21 @@ Each POI gets one of these at build time:
 |---|---|---|
 | Drive-up | Public lot within 0.1 mi | That lot, and the straight-line distance |
 | Drive-up | Public road within 0.1 mi of the POI or the edge of its area (0.25 mi for RV parks) | No lot; walk 0 |
-| Short walk | Public lot within 1 mi along mapped roads and trails; shortest walk wins | Lot and walk |
+| Short walk | Public lot within 1 mi along mapped roads and trails | Lot and walk |
 | Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
 | Dropped | None of the above | Not in the index |
 
-A lot or road that can only be reached through a gate counts for `camp_site` and `caravan_site`
-only, and only when nothing in the open does. Those are stored as gated, and results show
-"Gated road".
+Choosing between lots: open before gated, then the shortest walk. Roadside spaces
+(`parking=street_side`, `lane`, …) and lots under 300 m² count as 0.5 mi farther than they are.
+A place whose only parking is behind a gate is stored as gated, and results show "Gated road".
 
 - Public lot: `amenity=parking`, named or not, without a restrictive `access` tag or hours
   that end at sunset.
 - Public road: excludes driveways and private roads. A `highway=track` counts when it is tagged
   open to vehicles, or named (and not a "trail").
 - Gate: a `barrier` node on the road (`gate`, `lift_gate`, `swing_gate`, `sliding_gate`,
-  `chain`). A gate tagged private or locked, a bollard or a block closes the road outright.
+  `chain`). A gate tagged private or locked closes the road, unless the road itself is
+  tagged open. A bollard or block always does.
 - Roads and lots on a network of fewer than 300 connected ways do not count (ferry-only islands, gated bases).
 - The access test runs before the one-POI-per-cell dedup.
 

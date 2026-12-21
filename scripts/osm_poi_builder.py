@@ -485,10 +485,8 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
         if ptype == "parking":
             stop = access.lot_stop(lat, lon)
         else:
-            stop = access.stop_for(
-                lat, lon, outline, gates_ok=ptype in ("camp_site", "caravan_site"),
-                road_limit=poi_access.RV_PARK_MILES if ptype == "caravan_site"
-                else poi_access.DRIVE_UP_MILES)
+            stop = access.stop_for(lat, lon, outline, poi_access.RV_PARK_MILES
+                                   if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
         if stop is None:
             n_unreachable += 1
             continue
@@ -498,7 +496,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
         if cell not in best or rank < best[cell][0]:
             best[cell] = (rank, lat, lon, name, code, stop)
     print(f"  {len(kept) - n_unreachable - n_walk:,} drive-up, {n_walk:,} a short walk, "
-          f"{n_gated:,} of them campgrounds behind a gate; "
+          f"{n_gated:,} of them behind a gate; "
           f"{n_unreachable:,} dropped (no public road or lot in reach)")
 
     try:
