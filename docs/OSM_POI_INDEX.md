@@ -33,9 +33,13 @@ with a road, a name, and a coordinate. So when a POI falls inside a dark area:
 
   | Step | Offered |
   |---|---|
-  | 1 | POIs at the normal threshold (Bortle ≤ 3, and darker than the origin) |
-  | 2 | If none are usable and the origin is Bortle 5+: Bortle ≤ 4 POIs of the types in `_FALLBACK_POI_TYPES` |
-  | 3 | Nothing. `best_available` is null and the UI suggests a wider radius |
+  | 1 | Spots at the normal threshold (Bortle ≤ 3, and darker than the origin) |
+  | 2 | If none are usable and the origin is Bortle 5+: Bortle ≤ 4 spots |
+  | 3 | Sights at the normal threshold |
+  | 4 | Nothing. `best_available` is null and the UI suggests a wider radius |
+
+  Spots are the types in `_SPOT_TYPES`: parking, viewpoint, camp_site, rest_area, caravan_site,
+  picnic_site, observatory, pier, lighthouse, tower. Every other type is a sight.
 
   A POI on a PAD-US blacklisted cell is not usable. The origin counts as US when its
   reverse-geocoded name ends in a state code (`_is_us_settlement`).
@@ -57,7 +61,7 @@ type; `historic=tower` → `tower`). Urban-recreation tags (playground, pitch, s
 `.npz`; add new types only at the end. See `scripts/osm_poi_builder.POI_TYPE_LABELS` /
 `darksky._POI_TYPE_LABELS` / `apps/web/src/types.ts PoiType` for the canonical list (kept in
 sync). One POI per H3 res-7 cell; on collision the better astro destination wins
-(`_POI_PRIORITY`: observatory/viewpoint/lighthouse/… first, generic/urban + bare parking last).
+(`_POI_PRIORITY`: every spot type ranks above every sight).
 
 ## Build-time filters (keep the index lean despite a broad tag set)
 
@@ -65,7 +69,7 @@ The query-time dark-mask drops bright POIs, but storing them still bloats the co
 So the builder filters up front:
 - **`_is_usable_name`** — rejects junk names (fewer than 3 letters, mile markers, `unknown`/`unnamed`,
   and `closed` — kills the OSM `"9"`, `"Mile 1.3"` and `"… (Closed)"` cases).
-- **`_is_open`** — drops `access=no/private` and `disused`/`abandoned` POIs (lifecycle-prefixed
+- **`_is_open`** — drops `access=no/private`, scout, group-only and `disused`/`abandoned` POIs (lifecycle-prefixed
   tags like `disused:amenity=…` never match the exact-key `KeyFilter` in the first place).
 - **Dark prefilter (`DARK_KEEP_BORTLE = 4`)** — `find_nearby`'s dark threshold is always
   Bortle ≤3, so a POI in a brighter area can *never* be a result. The builder samples the
@@ -85,7 +89,7 @@ Each POI gets one of these at build time:
 | Result | Rule | Stored |
 |---|---|---|
 | Drive-up | Public lot within 0.1 mi | That lot, and the straight-line distance |
-| Drive-up | Public road within 0.1 mi of the POI or the edge of its area | No lot; walk 0 |
+| Drive-up | Public road within 0.1 mi of the POI or the edge of its area (0.25 mi for RV parks) | No lot; walk 0 |
 | Short walk | Public lot within 1 mi along mapped roads and trails; shortest walk wins | Lot and walk |
 | Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
 | Dropped | None of the above | Not in the index |
@@ -93,7 +97,7 @@ Each POI gets one of these at build time:
 - Public lot: `amenity=parking`, named or not, without a restrictive `access` tag.
 - Public road: excludes driveways and private roads. A `highway=track` counts when it is tagged
   open to vehicles, or named (and not a "trail").
-- Roads and lots on a network of fewer than 200 connected ways do not count (ferry-only islands).
+- Roads and lots on a network of fewer than 300 connected ways do not count (ferry-only islands, gated bases).
 - The access test runs before the one-POI-per-cell dedup.
 
 `_aws_drive_times` and the web directions link go to the lot when there is one. Results carry

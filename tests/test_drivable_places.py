@@ -1,10 +1,12 @@
 """find_nearby returns drivable places in the US, never raw pixels.
 
-Order for a US origin: POIs at the normal dark threshold, then Bortle 4 POIs of a few types,
-then nothing. Origins the US-only POI index can't serve keep the raw-pixel fallback.
+Order for a US origin: spots at the normal dark threshold, then Bortle 4 spots, then sights
+(signs, plaques, attractions) at the normal threshold, then nothing. Origins the US-only POI index can't serve keep the raw-pixel fallback.
 Offline: a flat synthetic sky with one dark patch, and hand-made POI and PAD-US indexes.
 """
+import importlib.util
 import math
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -105,6 +107,31 @@ def test_bortle_4_poi_is_offered_instead_of_the_raw_pixel(search):
 @pytest.mark.parametrize("poi_type", ["information", "historic", "attraction", "tourism"])
 def test_signs_and_sights_are_not_offered_at_bortle_4(search, poi_type):
     assert search((*B4_SPOT, "Marker", poi_type))["results"] == []
+
+
+PLAQUE = (*B3_SPOT, "Memorial Plaque", "historic")
+
+
+def test_sights_are_left_out_when_there_is_a_spot(search):
+    assert _names(search(DARK_CAMP, (39.121, -89.999, "Winery", "attraction"))) == ["Dark Camp"]
+
+
+def test_bortle_4_spot_beats_a_darker_sight(search):
+    assert _names(search(PLAQUE, OVERLOOK)) == ["Overlook"]
+
+
+def test_sight_is_returned_when_there_is_no_spot(search):
+    assert _names(search(PLAQUE)) == ["Memorial Plaque"]
+
+
+def test_builder_ranks_every_spot_type_above_every_sight():
+    path = Path(__file__).resolve().parent.parent / "scripts" / "osm_poi_builder.py"
+    spec = importlib.util.spec_from_file_location("osm_poi_builder", path)
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    ranked = sorted(builder._POI_PRIORITY, key=builder._POI_PRIORITY.get)
+    assert set(ranked) == set(ds._POI_TYPE_LABELS)
+    assert set(ranked[:len(ds._SPOT_TYPES)]) == ds._SPOT_TYPES
 
 
 def test_nothing_drivable_returns_nothing(search):

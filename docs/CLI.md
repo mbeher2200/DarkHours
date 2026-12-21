@@ -499,7 +499,7 @@ It reads the VIIRS and Falchi raster windows over the search area (light domes a
 
 ### Dark sky areas
 
-A candidate qualifies if it's at least one Bortle class darker than the origin, capped at Bortle 3. So a Bortle 7 origin surfaces Bortle 3 or darker sky, while an already-dark Bortle 3 origin still surfaces the reachable Bortle 2 areas nearby (a Bortle 2 or darker origin needs Bortle 1). When nothing drivable qualifies in a US search, Bortle 4 viewpoints, campsites, parking and similar places are offered instead, if the origin is Bortle 5 or brighter. Candidates get band-selected across the distance range, then up to 10 areas are named and shown, re-sorted for display (drive-time order on the web).
+A candidate qualifies if it's at least one Bortle class darker than the origin, capped at Bortle 3. So a Bortle 7 origin surfaces Bortle 3 or darker sky, while an already-dark Bortle 3 origin still surfaces the reachable Bortle 2 areas nearby (a Bortle 2 or darker origin needs Bortle 1). When nothing drivable qualifies in a US search, Bortle 4 viewpoints, campsites, parking and similar places are offered instead, if the origin is Bortle 5 or brighter. Historic markers, signs and attractions only appear when there is no such place. Candidates get band-selected across the distance range, then up to 10 areas are named and shown, re-sorted for display (drive-time order on the web).
 
 Naming uses these sources in order:
 1. **Routable OSM POI index** (`cache/osm_pois.npz`). Named, reachable destinations sitting on dark pixels: trailhead parking, viewpoints, campsites, observatories, and more. Pre-named, no reverse-geocode needed.

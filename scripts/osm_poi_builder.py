@@ -111,12 +111,13 @@ POI_TYPE_LABELS = (
 )
 
 # Dedup priority when several POIs share one H3 cell: keep the better astro destination.
-# Lower rank wins; the generic catch-alls and bare parking sit last.
+# Lower rank wins. The first ten are darksky._SPOT_TYPES, somewhere to set up; the rest are
+# sights, so one of those never hides a spot.
 _POI_PRIORITY = {
     "observatory": 0, "viewpoint": 1, "lighthouse": 2, "tower": 3, "camp_site": 4,
-    "caravan_site": 5, "summer_camp": 6, "picnic_site": 7, "firepit": 8, "rest_area": 9,
-    "ranger_station": 10, "beach_resort": 11, "pier": 12, "information": 13, "historic": 14,
-    "attraction": 15, "tourism": 16, "parking": 17,
+    "caravan_site": 5, "picnic_site": 6, "rest_area": 7, "pier": 8, "parking": 9,
+    "summer_camp": 10, "firepit": 11, "ranger_station": 12, "beach_resort": 13,
+    "information": 14, "historic": 15, "attraction": 16, "tourism": 17,
 }
 
 # historic=* values folded into a single "historic" type (historic=tower → "tower" above).
@@ -198,6 +199,9 @@ def _is_open(tags) -> bool:
     """Drop access-restricted or decommissioned POIs (lifecycle-prefixed tags like
     `disused:amenity=…` are already excluded by the KeyFilter, which matches exact keys)."""
     if tags.get("access") in ("no", "private"):
+        return False
+    # Scout camps and group-only sites are not open to a visitor who turns up.
+    if tags.get("scout") == "yes" or tags.get("group_only") == "yes":
         return False
     return not (tags.get("disused") or tags.get("abandoned"))
 
@@ -463,6 +467,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
             n_bright += 1
             continue
         n_named += 1
+        name = re.sub(r"\s*;\s*", ", ", name.strip())       # OSM joins several names with ";"
         kept.append((_POI_PRIORITY[ptype], lat, lon, name, POI_TYPE_LABELS.index(ptype), outline))
 
     print("Pass 3: finding parking for each POI …", flush=True)
@@ -472,8 +477,12 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     best: dict[int, tuple] = {}
     n_walk = n_unreachable = 0
     for rank, lat, lon, name, code, outline in kept:
-        stop = poi_access.lot_stop(lat, lon) if POI_TYPE_LABELS[code] == "parking" \
-            else access.stop_for(lat, lon, outline)
+        ptype = POI_TYPE_LABELS[code]
+        if ptype == "parking":
+            stop = poi_access.lot_stop(lat, lon)
+        else:
+            stop = access.stop_for(lat, lon, outline, poi_access.RV_PARK_MILES
+                                   if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
         if stop is None:
             n_unreachable += 1
             continue

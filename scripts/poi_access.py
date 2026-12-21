@@ -16,13 +16,15 @@ import math
 import numpy as np
 
 DRIVE_UP_MILES = 0.1
+RV_PARK_MILES = 0.25    # an RV park is drive-up by nature; its own lanes are often unmapped
 MAX_WALK_MILES = 1.0
 # A lot this close counts even when no trail to it is mapped. The straight line is the walk.
 NO_TRAIL_MILES = 0.25
 # How far a place or a lot may sit from the mapped network and still be joined to it.
 SNAP_PLACE_MILES, SNAP_LOT_MILES = 0.15, 0.08
-# A road network smaller than this is cut off from the rest: a ferry-only island, usually.
-MIN_NETWORK_WAYS = 200
+# A road network smaller than this is cut off from the rest: a ferry-only island or a gated
+# base. In Georgia the largest are 266 (Robins AFB) and 127 (Sapelo Island).
+MIN_NETWORK_WAYS = 300
 
 _CLOSED = frozenset({"private", "no", "customers", "permit", "residents", "employees",
                      "delivery", "military", "agricultural", "forestry", "emergency"})
@@ -168,17 +170,18 @@ class AccessMap:
                     heapq.heappush(queue, (miles + step, v))
         return best if best and best[0] <= MAX_WALK_MILES else None
 
-    def stop_for(self, lat: float, lon: float, outline=()) -> "tuple | None":
+    def stop_for(self, lat: float, lon: float, outline=(),
+                 road_limit: float = DRIVE_UP_MILES) -> "tuple | None":
         """(stop_lat, stop_lon, walk_miles), or None when there is no way to get close.
 
         stop_lat and stop_lon are None for a drive-up place with no mapped lot: route to the
         place itself. `outline` is extra (lat, lon) points on the edge of an area, so a large
-        campground beside a road counts as drive-up.
+        campground beside a road counts as drive-up. `road_limit` is how close a road must be.
         """
         lots = self._lots_near(lat, lon, MAX_WALK_MILES)
         if lots and lots[0][0] <= DRIVE_UP_MILES:
             return (*self.lots[lots[0][1]], lots[0][0])
-        if min(self.road_miles(*p) for p in ((lat, lon), *outline)) <= DRIVE_UP_MILES:
+        if min(self.road_miles(*p) for p in ((lat, lon), *outline)) <= road_limit:
             return None, None, 0.0
         if not lots:
             return None

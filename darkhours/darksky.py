@@ -673,14 +673,14 @@ _POI_TYPE_LABELS = (
     "summer_camp", "firepit", "beach_resort", "historic",
 )
 
-# When no drivable place in a US search is dark enough, find_nearby offers places up to this
-# class instead, limited to types that are a spot to set up. Signs, historic sites and
-# generic attractions are left out.
-_FALLBACK_POI_BORTLE = 4
-_FALLBACK_POI_TYPES = frozenset({
+# POI types that are somewhere to set up. The rest (signs, plaques, historic sites, wineries and
+# other attractions) are sights: find_nearby returns them only when there is no spot.
+_SPOT_TYPES = frozenset({
     "parking", "viewpoint", "camp_site", "rest_area", "caravan_site", "picnic_site",
     "observatory", "pier", "lighthouse", "tower",
 })
+# When no spot in a US search is dark enough, spots up to this class are offered instead.
+_FALLBACK_POI_BORTLE = 4
 
 # "City, ST" suffixes that mean the reverse-geocoded point is in the US. Puerto Rico is left
 # out because the POI index has no places there.
@@ -2752,9 +2752,9 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
                 land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr, **kwargs,
             )
 
-        # Results are places to drive to. In the US that means POIs only: dark enough ones
-        # first, then slightly brighter ones, then nothing. Raw pixels are for searches the
-        # US-only POI index can't serve.
+        # Results are places to drive to. In the US that means POIs only: dark enough spots
+        # first, then slightly brighter spots, then sights, then nothing. Raw pixels are for
+        # searches the US-only POI index can't serve.
         _origin_settlement: "str | None" = None
         _origin_named = False
         _allow_raw = True
@@ -2763,17 +2763,22 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
                 dark_threshold, poi_index=_poi_index, raw_fallback=_poi_index is None)
             if _poi_index is not None:
                 _padus = _load_padus_h3_index()
-                if all(_on_restricted_land(c, _padus) for c in dark_candidates):
+
+                def _spots(candidates: list) -> list:
+                    """The spots among candidates, or [] if they are all on closed land."""
+                    spots = [c for c in candidates if c["poi_type"] in _SPOT_TYPES]
+                    return [] if all(_on_restricted_land(c, _padus) for c in spots) else spots
+
+                spots = _spots(dark_candidates)
+                if not spots:
                     _origin_settlement, _origin_named = _settlement(lat, lon), True
                     _allow_raw = not _is_us_settlement(_origin_settlement)
-                    if _allow_raw:
-                        dark_candidates = dark_candidates or _extract(dark_threshold)
-                    elif origin_bortle > _FALLBACK_POI_BORTLE:
-                        dark_candidates = [
-                            c for c in _extract(_FALLBACK_POI_BORTLE, poi_index=_poi_index,
-                                                raw_fallback=False)
-                            if c["poi_type"] in _FALLBACK_POI_TYPES
-                        ]
+                    if not _allow_raw and origin_bortle > _FALLBACK_POI_BORTLE:
+                        spots = _spots(_extract(_FALLBACK_POI_BORTLE, poi_index=_poi_index,
+                                                raw_fallback=False))
+                dark_candidates = spots or dark_candidates
+                if not dark_candidates and _allow_raw:
+                    dark_candidates = _extract(dark_threshold)
         _funnel["extract_raw"] = len(dark_candidates)
         _funnel["poi_first"] = bool(dark_candidates) and bool(dark_candidates[0].get("is_poi"))
 
