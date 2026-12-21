@@ -1,5 +1,5 @@
 import type { NearbyPlace, NearbyResult } from '../types'
-import { fmtDist, fmtRadiusDist } from '../format'
+import { fmtDist, fmtRadiusDist, fmtWalk } from '../format'
 import { Navigation } from 'lucide-react'
 
 // Top of the radius slider in ReportCard.
@@ -32,8 +32,6 @@ export function NearbyResults(
 
   // Convert stored miles to the active unit system
   const fmtMi = (mi: number) => fmtDist(mi * 1.60934, imperial)
-  // fmtDist rounds to whole miles, which would turn a 0.7 mi walk into 1 mi.
-  const fmtWalk = (mi: number) => imperial ? `${mi.toFixed(1)} mi` : `${(mi * 1.60934).toFixed(1)} km`
   // Prefer actual road distance from the routing API; fall back to straight-line when a
   // candidate wasn't routed (raw "Remote" fallbacks).
   const distOf = (p: NearbyPlace) => fmtMi(p.drive_miles ?? p.distance_miles)
@@ -76,7 +74,7 @@ export function NearbyResults(
         ? (p.poi_type && <span className="poi-badge">{POI_TYPE_LABEL[p.poi_type] ?? p.poi_type}</span>)
         : <span className="poi-remote">Remote</span>}
       {p.walk_miles != null && p.walk_miles >= 0.1 && (
-        <span className="poi-badge">{fmtWalk(p.walk_miles)} walk from parking</span>
+        <span className="poi-badge">{fmtWalk(p.walk_miles, imperial)} walk from parking</span>
       )}
       {p.warnings?.map((warn, idx) => (
         <span key={idx} className="poi-warning">{warn}</span>

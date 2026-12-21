@@ -2219,6 +2219,31 @@ def _poi_h3_lookup(
     return None
 
 
+def _poi_parking(lat: float, lon: float) -> "dict | None":
+    """Where to park for the POI at exactly this spot: lat, lon, walk_miles and gated.
+
+    None when no POI is there, or when you can drive to it. Unlike the name lookup, which
+    covers the whole H3 cell, this needs the POI itself to be within ~80 m.
+    """
+    if not _HAS_H3 or not _is_in_us(lat, lon):
+        return None
+    index = _load_poi_h3_index()
+    if index is None or index.stops is None:
+        return None
+    import numpy as np
+    cell = _h3_lib.str_to_int(_h3_lib.latlng_to_cell(lat, lon, 7))
+    i = int(np.searchsorted(index.cells, np.uint64(cell)))
+    if i >= index.cells.size or index.cells[i] != cell:
+        return None
+    if _haversine_miles(lat, lon, float(index.lats[i]), float(index.lons[i])) > 0.05:
+        return None
+    spot = _parking_fields(index, i)
+    if spot["park_lat"] is None:
+        return None
+    return {"lat": spot["park_lat"], "lon": spot["park_lon"],
+            "walk_miles": spot["walk_miles"], "gated": spot["gated"]}
+
+
 def _poi_reverse_name(lat: float, lon: float) -> "str | None":
     """Resolve (lat, lon) to a verified "POI, Area" display name, or None if no POI
     covers this point.

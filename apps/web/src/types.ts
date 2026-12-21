@@ -261,6 +261,9 @@ export interface NightReport {
   lat: number
   lon: number
   display_name: string
+  // Where to park, when this report is for a known place you walk to. The header map pin goes
+  // here. Absent from date-only fetches and older cached responses.
+  parking?: { lat: number; lon: number; walk_miles: number | null; gated: boolean } | null
   tz_name: string
   events: SkyEvent[]
   sunset: string | null

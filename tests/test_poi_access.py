@@ -241,8 +241,13 @@ def _write(path, rows):
     return path
 
 
-SEATS = (20, 34.2501, -84.1350, "Lookout", "viewpoint", (34.2451, -84.1387, 0.7149, False))
-CAMP = (10, 34.5, -84.5, "Roadside Camp", "camp_site", (None, None, 0.0, True))
+def _cell(lat, lon):
+    import h3
+    return h3.str_to_int(h3.latlng_to_cell(lat, lon, 7))
+
+
+SEATS = (_cell(34.2501, -84.1350), 34.2501, -84.1350, "Lookout", "viewpoint", (34.2451, -84.1387, 0.7149, False))
+CAMP = (_cell(34.5, -84.5), 34.5, -84.5, "Roadside Camp", "camp_site", (None, None, 0.0, True))
 
 
 @pytest.fixture
@@ -261,6 +266,15 @@ def test_parking_survives_the_round_trip(index):
         "park_lat": None, "park_lon": None, "walk_miles": 0.0, "gated": True}
 
 
+def test_report_finds_the_parking_for_a_place_you_walk_to(index):
+    spot = ds._poi_parking(34.2501, -84.1350)
+    assert (spot["lat"], spot["lon"]) == pytest.approx((34.2451, -84.1387), abs=1e-4)
+    assert (spot["walk_miles"], spot["gated"]) == (0.71, False)
+    assert ds._poi_parking(34.2530, -84.1350) is None       # same cell, not the place itself
+    assert ds._poi_parking(34.5, -84.5) is None             # you drive to this one
+    assert ds._poi_parking(48.85, 2.35) is None
+
+
 def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
     path = tmp_path / "old.npz"
     builder.encode_poi_npz(path, [1], [34.0], [-84.0], ["Old"], [1])
@@ -273,14 +287,14 @@ def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
 
 
 def test_merge_keeps_the_better_type_and_its_parking(tmp_path):
-    parking = (20, 34.25, -84.13, "Some Lot", "parking", (34.25, -84.13, 0.0, False))
+    parking = (SEATS[0], 34.25, -84.13, "Some Lot", "parking", (34.25, -84.13, 0.0, False))
     a = _write(tmp_path / "a.npz", [parking, CAMP])
     b = _write(tmp_path / "b.npz", [SEATS])
     out = tmp_path / "us.npz"
     assert builder.merge_indexes([a, b], out) == 2
     col = builder.read_poi_npz(out)
-    assert col["names"] == ["Roadside Camp", "Lookout"]
-    assert col["stops"][1] == pytest.approx([34.2451, -84.1387, 0.71, 0], abs=1e-4)
+    assert sorted(col["names"]) == ["Lookout", "Roadside Camp"]
+    assert col["stops"][col["names"].index("Lookout")] == pytest.approx([34.2451, -84.1387, 0.71, 0], abs=1e-4)
 
 
 # ── Results ──────────────────────────────────────────────────────────────────

@@ -335,6 +335,8 @@ def night(
         d.pop("bortle_score", None)
         d.pop("light_dome", None)
         d.pop("display_name", None)
+    else:
+        d["parking"] = _loc.parking_for(la, lo)
     return d
 
 

@@ -120,6 +120,8 @@ A place whose only parking is behind a gate is stored as gated, and results show
 
 `_aws_drive_times` and the web directions link go to the lot when there is one. Results carry
 `park_lat`, `park_lon`, `walk_miles` and `gated`.
+`/night` returns the same as `parking` when its coordinate is a place you walk to
+(`_poi_parking`), and the report's map pin goes there.
 
 ## File format (`np.savez_compressed`)
 

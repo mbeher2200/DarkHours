@@ -438,6 +438,12 @@ def reverse_geocode(lat: float, lon: float) -> str | None:
     return darksky._settlement(lat, lon)
 
 
+def parking_for(lat: float, lon: float) -> "dict | None":
+    """Where to park for a known place at (lat, lon), or None. See darksky._poi_parking."""
+    from . import darksky
+    return darksky._poi_parking(lat, lon)
+
+
 def list_all() -> dict:
     """Return all saved/cached locations keyed by name.
 
