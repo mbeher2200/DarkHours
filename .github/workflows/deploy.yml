@@ -45,6 +45,7 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
 
       # --- deploy the stack (CDK asset bundling builds both zip Lambdas inline) ---
       # QEMU lets the x86 runner execute the linux/arm64 bundling container.
@@ -76,4 +77,6 @@ jobs:
           AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
           PYNIGHTSKY_PROVIDER_HEALTH_TABLE: ${{ secrets.PYNIGHTSKY_PROVIDER_HEALTH_TABLE }}
           PYNIGHTSKY_FEATURE_FLAGS_TABLE: ${{ secrets.PYNIGHTSKY_FEATURE_FLAGS_TABLE }}
-        run: cdk deploy PyNightSkyLambda --require-approval never
+        run: |
+          cdk deploy PyNightSkyLambda --require-approval never > "$RUNNER_TEMP/cdk.log" 2>&1 \
+            || { echo "Deploy failed: check CloudFormation events"; exit 1; }
