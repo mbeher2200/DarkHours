@@ -87,18 +87,22 @@ So the builder filters up front:
 
 Each POI gets one of these at build time:
 
-Checked in this order:
+Checked in this order. "Road" means the nearest point on it.
 
-| Result | Rule | Stored |
+| Place | Rule | Stop |
 |---|---|---|
-| Drive-up | `camp_site`, `caravan_site`: public road within 0.1 mi (RV parks 0.25) of it or the edge of its area | No lot; walk 0 |
-| Drive-up | Real lot within 0.1 mi, or roadside spaces within 0.03 mi | That lot, and the straight-line distance |
-| Drive-up | Public road within 0.03 mi | No lot; walk 0 |
-| Short walk | Public road within 0.1 mi, but a real lot within 0.4 mi by trail | Lot and walk |
-| Drive-up | Public road within 0.1 mi | No lot; walk 0 |
-| Short walk | Public lot within 1 mi along mapped roads and trails | Lot and walk |
-| Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
-| Dropped | None of the above | Not in the index |
+| Mapped as an area | Lot in the area or within 0.03 mi of its edge | Nearest lot to the middle, real lots first |
+| Mapped as an area | Public road in the area or within 0.1 mi of its edge (RV parks 0.25) | Road |
+| Any | Real lot within 0.1 mi, or roadside spaces within 0.03 mi | Lot |
+| Any | Public road within 0.03 mi | Road |
+| Any | Public road within 0.1 mi, but a real lot within 0.4 mi by trail | Lot |
+| Any | Public road within 0.1 mi | Road |
+| Any | Public lot within 1 mi along mapped roads and trails | Lot |
+| Any | No mapped trail, but a lot within 0.25 mi in a straight line | Lot |
+| Any | None of the above | Not in the index |
+
+Areas and campgrounds you can drive to are stored at their stop. Other places keep their mapped
+position, with the stop and the walk stored beside it.
 
 Choosing between lots: open before gated, then the shortest walk. Roadside spaces
 (`parking=street_side`, `lane`, …) and lots under 300 m² count as 0.5 mi farther than they are.

@@ -402,10 +402,10 @@ def _filter_to_small_pbf(pbf_path: str, small_path: str) -> int:
     return n_written
 
 
-def _outline(area, points: int = 24) -> list:
-    """Up to `points` (lat, lon) samples around an area's outer rings."""
-    ring = [(n.lat, n.lon) for r in area.outer_rings() for n in r if n.location.valid()]
-    return ring[::max(1, len(ring) // points)]
+def _rings(area) -> list:
+    """The area's outer rings, as lists of (lat, lon)."""
+    rings = [[(n.lat, n.lon) for n in ring if n.location.valid()] for ring in area.outer_rings()]
+    return [r for r in rings if len(r) > 3]
 
 
 def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
@@ -432,7 +432,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     if lake_mask is None:
         print("  cache/lake_mask.npz not found — open-water filter skipped")
 
-    kept: list = []     # (priority, lat, lon, name, type_code, outline)
+    kept: list = []     # (priority, lat, lon, name, type_code, rings)
     n_seen = 0
     n_named = 0
     n_bright = 0
@@ -449,7 +449,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
         name = obj.tags.get("name")
         if not name or not _is_usable_name(name) or not _is_open(obj.tags):
             continue
-        outline = ()
+        rings: list = []
         if obj.is_node():
             lat, lon = obj.lat, obj.lon
         elif obj.is_area():
@@ -457,7 +457,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
             if center is None:
                 continue
             lat, lon = center
-            outline = _outline(obj)
+            rings = _rings(obj)
         else:
             continue
 
@@ -472,7 +472,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
             continue
         n_named += 1
         name = re.sub(r"\s*;\s*", ", ", name.strip())       # OSM joins several names with ";"
-        kept.append((_POI_PRIORITY[ptype], lat, lon, name, POI_TYPE_LABELS.index(ptype), outline))
+        kept.append((_POI_PRIORITY[ptype], lat, lon, name, POI_TYPE_LABELS.index(ptype), rings))
 
     print("Pass 3: finding parking for each POI …", flush=True)
     access = poi_access.load_access_map(pbf_path, [(k[1], k[2]) for k in kept])
@@ -480,18 +480,22 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     # among those you can reach, so an unreachable POI never hides a reachable one.
     best: dict[int, tuple] = {}
     n_walk = n_gated = n_unreachable = 0
-    for rank, lat, lon, name, code, outline in kept:
+    for rank, lat, lon, name, code, rings in kept:
         ptype = POI_TYPE_LABELS[code]
         if ptype == "parking":
             stop = access.lot_stop(lat, lon)
         else:
-            stop = access.stop_for(
-                lat, lon, outline, drive_in=ptype in ("camp_site", "caravan_site"),
-                road_limit=poi_access.RV_PARK_MILES if ptype == "caravan_site"
-                else poi_access.DRIVE_UP_MILES)
+            stop = access.stop_for(lat, lon, rings, poi_access.RV_PARK_MILES
+                                   if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
         if stop is None:
             n_unreachable += 1
             continue
+        # An area's middle is usually trees, and a campground pin is often no better. Put the
+        # place where you would park. A mapped viewpoint or tower keeps its exact position.
+        if stop[2] <= poi_access.DRIVE_UP_MILES and (
+                rings or ptype in ("camp_site", "caravan_site")):
+            lat, lon = stop[:2]
+            stop = (None, None, 0.0, stop[3])
         n_walk += stop[2] > poi_access.DRIVE_UP_MILES
         n_gated += stop[3]
         cell = h3.str_to_int(h3.latlng_to_cell(lat, lon, RESOLUTION))

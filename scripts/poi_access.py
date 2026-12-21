@@ -1,7 +1,8 @@
 """
 Work out where to park for each OpenStreetMap place. Used by osm_poi_builder.py.
 
-For every place the answer is one of:
+For every place the answer is a real spot on the ground, a lot or a point on a road:
+  - in an area (a campground, a park): the lot or road nearest its middle;
   - drive-up: a public lot or a public road is within DRIVE_UP_MILES;
   - a short walk: a public lot within MAX_WALK_MILES along mapped roads and trails;
   - None: no legal way to get close by car, so the place is left out of the index.
@@ -136,16 +137,35 @@ class _Segments:
 
     def miles(self, lat: float, lon: float) -> float:
         """Distance to the nearest road, or inf beyond ~2 miles."""
+        return self.nearest(lat, lon)[0]
+
+    def nearest(self, lat: float, lon: float) -> "tuple[float, float, float]":
+        """(miles, lat, lon) of the closest point on any road; miles is inf beyond ~2 miles."""
         pad = 0.03
         i, j = np.searchsorted(self._a[:, 0], [lat - pad, lat + pad])
         near = np.abs(self._a[i:j, 1] - lon) < pad * 1.5
         a, b = self._a[i:j][near], self._b[i:j][near]
         if not len(a):
-            return math.inf
+            return math.inf, lat, lon
         scale = np.array([_LAT_MILES, _lon_miles(lat)])
         p, d = (a - (lat, lon)) * scale, (b - a) * scale
         t = np.clip(-(p * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-12), 0, 1)
-        return float(np.hypot(*(p + t[:, None] * d).T).min())
+        miles = np.hypot(*(p + t[:, None] * d).T)
+        k = int(miles.argmin())
+        spot = a[k] + t[k] * (b[k] - a[k])
+        return float(miles[k]), float(spot[0]), float(spot[1])
+
+
+def _inside(lat: float, lon: float, rings) -> bool:
+    """Even-odd test against a list of (n, 2) lat/lon rings."""
+    crossings = 0
+    for ring in rings:
+        y, x = np.asarray(ring, dtype=np.float64).T
+        y2, x2 = np.roll(y, -1), np.roll(x, -1)
+        spans = (y > lat) != (y2 > lat)
+        cut = x[spans] + (lat - y[spans]) * (x2[spans] - x[spans]) / (y2[spans] - y[spans])
+        crossings += int((lon < cut).sum())
+    return crossings % 2 == 1
 
 
 class AccessMap:
@@ -236,38 +256,57 @@ class AccessMap:
                     heapq.heappush(queue, (miles + step, v))
         return best[1:] if best else None
 
-    def stop_for(self, lat: float, lon: float, outline=(), road_limit: float = DRIVE_UP_MILES,
-                 drive_in: bool = False) -> "tuple | None":
+    def _stop_in_area(self, lat: float, lon: float, rings, road_limit: float) -> "tuple | None":
+        """The lot, else the road, closest to the middle of an area and in it or at its edge."""
+        edge = _Segments([np.asarray(r, dtype=np.float64) for r in rings])
+
+        def belongs(point, limit) -> bool:
+            return _inside(*point, rings) or edge.miles(*point) <= limit
+
+        reach = 0.2 + max(np.hypot((r[:, 0] - lat) * _LAT_MILES, (r[:, 1] - lon) * _lon_miles(lat)).max()
+                          for r in (np.asarray(r, dtype=np.float64) for r in rings))
+        lots = [k for _d, k in self._lots_near(lat, lon, min(reach, 3.0))
+                if belongs(self.lots[k], ON_THE_ROAD_MILES)]
+        lots.sort(key=lambda k: bool(self.minor[k]))            # stable: nearest real lot first
+        for behind in (False, True):
+            for k in lots:
+                if self.behind_gate(*self.lots[k]) is behind:
+                    return (*self.lots[k], 0.0, behind)
+            miles, *spot = (self._gated if behind else self._open).nearest(lat, lon)
+            if miles < math.inf and belongs(spot, road_limit):
+                return (*spot, 0.0, behind)
+        return None
+
+    def stop_for(self, lat: float, lon: float, rings=(),
+                 road_limit: float = DRIVE_UP_MILES) -> "tuple | None":
         """(stop_lat, stop_lon, walk_miles, gated), or None when there is no way to get close.
 
-        stop_lat and stop_lon are None when you drive to the place itself. `outline` is extra
-        (lat, lon) points on the edge of an area, so a large campground beside a road counts as
-        drive-up. `road_limit` is how close a road must be. `drive_in` is for campgrounds: a
-        road into the place beats any lot. Parking behind a gate is used only when there is
-        none in the open.
+        `rings` are the outer (lat, lon) rings of a place mapped as an area; (lat, lon) is then
+        only its middle. `road_limit` is how close a road must be. Parking behind a gate is used
+        only when there is none in the open.
         """
-        points = ((lat, lon), *outline)
+        if len(rings):
+            stop = self._stop_in_area(lat, lon, rings, road_limit)
+            if stop:
+                return stop
         lots = self._lots_near(lat, lon, MAX_WALK_MILES)
         gated = {k for _d, k in lots if self.behind_gate(*self.lots[k])}
         for behind in (False, True):
-            road = self._gated if behind else self._open
-            road_miles = min(road.miles(*p) for p in points)
-            here = None, None, 0.0, behind
-            if drive_in and road_miles <= road_limit:
-                return here
+            road_miles, *spot = (self._gated if behind else self._open).nearest(lat, lon)
+            roadside = (*spot, road_miles, behind)
             usable = [x for x in lots if (x[1] in gated) is behind]
             beside = [x for x in usable if x[0] <= (
                 ON_THE_ROAD_MILES if self.minor[x[1]] else DRIVE_UP_MILES)]
             if beside:
                 return (*self.lots[beside[0][1]], beside[0][0], behind)
             if road_miles <= ON_THE_ROAD_MILES:
-                return here
+                return roadside
             walk = self._walk_to_lot(lat, lon, usable) if usable else None
             if walk is None and usable and usable[0][0] <= NO_TRAIL_MILES:
                 walk = usable[0]
             if road_miles <= road_limit and not (
                     walk and walk[0] <= SHORT_WALK_MILES and not self.minor[walk[1]]):
-                return here
+                return roadside
             if walk:
                 return (*self.lots[walk[1]], walk[0], behind)
         return None
