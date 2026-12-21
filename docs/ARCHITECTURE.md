@@ -119,4 +119,4 @@ scripts/update_pois.sh                          # download latest US extract, bu
 python scripts/osm_poi_builder.py Temp/us-260608.osm.pbf
 ```
 
-The builder filters a Geofabrik US extract down to named POIs of the indexed types, drops closed and junk entries, and keeps only the ones in dark (Bortle ≤ 4) areas so the index stays small. Source data is © OpenStreetMap contributors, licensed **ODbL**. Keep that attribution visible wherever the data shows up. Format and rules: [docs/OSM_POI_INDEX.md](OSM_POI_INDEX.md).
+The builder filters a Geofabrik US extract down to named POIs of the indexed types, drops closed and junk entries, and keeps only the ones in dark (Bortle ≤ 4) areas so the index stays small. Places far out on a large lake are dropped too ([docs/LAKE_MASK.md](LAKE_MASK.md)). Source data is © OpenStreetMap contributors, licensed **ODbL**. Keep that attribution visible wherever the data shows up. Format and rules: [docs/OSM_POI_INDEX.md](OSM_POI_INDEX.md).

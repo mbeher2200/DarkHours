@@ -48,6 +48,10 @@ This project was developed with substantial assistance from:
   - Version: 4.1 (2023)
   - https://www.sciencebase.gov/catalog/item/652d4fc5d34e44db0e2ee45e
   - License: Public Domain (U.S. Government work — no restrictions on use)
+- **HydroLAKES v1.0**: global lake polygons, used to build the large-lake mask (`cache/lake_mask.npz`, via `scripts/build_lake_mask.py`)
+  - Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016). *Estimating the volume and age of water stored in global lakes using a geo-statistical approach.* Nature Communications, 7, 13603
+  - https://www.hydrosheds.org/products/hydrolakes
+  - License: CC BY 4.0 (requires attribution)
 
 ### Astronomical Data
 - **ESO/S. Brunier Milky Way panorama (GigaGalaxy Zoom, eso0932a)**: all-sky galactic-coordinate panorama used to build the sky dome's Milky Way band texture (`apps/web/public/mw.v2.png`, via `scripts/build_mw_texture.py`) and deep-sky image sprites (`apps/web/public/dso.v1.png`, via `scripts/build_dso_sprites.py`)

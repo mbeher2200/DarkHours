@@ -62,6 +62,10 @@ So the builder filters up front:
   **local light-pollution grids**; if they're absent the prefilter is skipped (and logged) so
   the build still works (just larger). Because of this, broad/urban tags (playground, pitch,
   …) cost almost nothing — their bright instances are dropped at build time.
+- **Open-water filter (`_in_open_water`)** drops a POI on a large lake with no land within
+  1 km (reef lights, shipwrecks), using `cache/lake_mask.npz`. `_ISLAND_POIS` lists the
+  exceptions. `python scripts/osm_poi_builder.py --prune-lakes` applies it to the existing
+  index without a `.pbf`. See [LAKE_MASK.md](LAKE_MASK.md).
 
 ## File format (`np.savez_compressed`)
 
