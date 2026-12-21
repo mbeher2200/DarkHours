@@ -485,8 +485,10 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
         if ptype == "parking":
             stop = access.lot_stop(lat, lon)
         else:
-            stop = access.stop_for(lat, lon, outline, poi_access.RV_PARK_MILES
-                                   if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
+            stop = access.stop_for(
+                lat, lon, outline, drive_in=ptype in ("camp_site", "caravan_site"),
+                road_limit=poi_access.RV_PARK_MILES if ptype == "caravan_site"
+                else poi_access.DRIVE_UP_MILES)
         if stop is None:
             n_unreachable += 1
             continue

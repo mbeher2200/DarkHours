@@ -21,6 +21,9 @@ import math
 import numpy as np
 
 DRIVE_UP_MILES = 0.1
+ON_THE_ROAD_MILES = 0.03    # a pull-off: you park at the place itself
+# A place near a road but not on it is reached from a real lot, if one is this short a walk.
+SHORT_WALK_MILES = 0.4
 RV_PARK_MILES = 0.25    # an RV park is drive-up by nature; its own lanes are often unmapped
 MAX_WALK_MILES = 1.0
 # A lot this close counts even when no trail to it is mapped. The straight line is the walk.
@@ -233,32 +236,38 @@ class AccessMap:
                     heapq.heappush(queue, (miles + step, v))
         return best[1:] if best else None
 
-    def stop_for(self, lat: float, lon: float, outline=(),
-                 road_limit: float = DRIVE_UP_MILES) -> "tuple | None":
+    def stop_for(self, lat: float, lon: float, outline=(), road_limit: float = DRIVE_UP_MILES,
+                 drive_in: bool = False) -> "tuple | None":
         """(stop_lat, stop_lon, walk_miles, gated), or None when there is no way to get close.
 
-        stop_lat and stop_lon are None for a drive-up place with no mapped lot: route to the
-        place itself. `outline` is extra (lat, lon) points on the edge of an area, so a large
-        campground beside a road counts as drive-up. `road_limit` is how close a road must be.
-        Parking behind a gate is used only when there is none in the open.
+        stop_lat and stop_lon are None when you drive to the place itself. `outline` is extra
+        (lat, lon) points on the edge of an area, so a large campground beside a road counts as
+        drive-up. `road_limit` is how close a road must be. `drive_in` is for campgrounds: a
+        road into the place beats any lot. Parking behind a gate is used only when there is
+        none in the open.
         """
         points = ((lat, lon), *outline)
         lots = self._lots_near(lat, lon, MAX_WALK_MILES)
         gated = {k for _d, k in lots if self.behind_gate(*self.lots[k])}
         for behind in (False, True):
-            usable = [x for x in lots if (x[1] in gated) is behind]
             road = self._gated if behind else self._open
-            beside = [x for x in usable if x[0] <= DRIVE_UP_MILES]
+            road_miles = min(road.miles(*p) for p in points)
+            here = None, None, 0.0, behind
+            if drive_in and road_miles <= road_limit:
+                return here
+            usable = [x for x in lots if (x[1] in gated) is behind]
+            beside = [x for x in usable if x[0] <= (
+                ON_THE_ROAD_MILES if self.minor[x[1]] else DRIVE_UP_MILES)]
             if beside:
-                d, k = min(beside, key=lambda x: (bool(self.minor[x[1]]), x[0]))
-                return (*self.lots[k], d, behind)
-            if min(road.miles(*p) for p in points) <= road_limit:
-                return None, None, 0.0, behind
-            if not usable:
-                continue
-            walk = self._walk_to_lot(lat, lon, usable)
-            if walk is None and usable[0][0] <= NO_TRAIL_MILES:
+                return (*self.lots[beside[0][1]], beside[0][0], behind)
+            if road_miles <= ON_THE_ROAD_MILES:
+                return here
+            walk = self._walk_to_lot(lat, lon, usable) if usable else None
+            if walk is None and usable and usable[0][0] <= NO_TRAIL_MILES:
                 walk = usable[0]
+            if road_miles <= road_limit and not (
+                    walk and walk[0] <= SHORT_WALK_MILES and not self.minor[walk[1]]):
+                return here
             if walk:
                 return (*self.lots[walk[1]], walk[0], behind)
         return None

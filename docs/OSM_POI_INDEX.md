@@ -87,10 +87,15 @@ So the builder filters up front:
 
 Each POI gets one of these at build time:
 
+Checked in this order:
+
 | Result | Rule | Stored |
 |---|---|---|
-| Drive-up | Public lot within 0.1 mi | That lot, and the straight-line distance |
-| Drive-up | Public road within 0.1 mi of the POI or the edge of its area (0.25 mi for RV parks) | No lot; walk 0 |
+| Drive-up | `camp_site`, `caravan_site`: public road within 0.1 mi (RV parks 0.25) of it or the edge of its area | No lot; walk 0 |
+| Drive-up | Real lot within 0.1 mi, or roadside spaces within 0.03 mi | That lot, and the straight-line distance |
+| Drive-up | Public road within 0.03 mi | No lot; walk 0 |
+| Short walk | Public road within 0.1 mi, but a real lot within 0.4 mi by trail | Lot and walk |
+| Drive-up | Public road within 0.1 mi | No lot; walk 0 |
 | Short walk | Public lot within 1 mi along mapped roads and trails | Lot and walk |
 | Short walk | No mapped trail, but a lot within 0.25 mi in a straight line | Lot and distance |
 | Dropped | None of the above | Not in the index |
