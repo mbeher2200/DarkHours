@@ -66,6 +66,9 @@ cache/*
 # Precomputed light-dome H3 index (CONUS, res 6). IS the committed runtime index;
 # the API/worker bundles COPY it. Built by scripts/build_lightdome_index.py.
 !cache/lightdome_h3.npz
+# Large-lake mask (derived from HydroLAKES, CC BY 4.0). IS the committed runtime file; the
+# worker bundle COPYs it. Built by scripts/build_lake_mask.py. See docs/LAKE_MASK.md.
+!cache/lake_mask.npz
 
 # AWS CDK infrastructure build artefacts (added ahead of M4)
 cdk.out/

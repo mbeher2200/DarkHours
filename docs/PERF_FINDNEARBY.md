@@ -12,7 +12,7 @@ single-digit milliseconds, and the SQS worker does all the work.
   its prewarm synchronously.
 - **Background prewarm** (`apps/worker/handler.py::_prewarm`, daemon thread on
   cold start): warms the raster grids, the global-land-mask module, PAD-US + OSM POI
-  indexes, the DynamoDB connection pool, and the ephemeris. The land mask is imported
+  indexes, the lake mask, the DynamoDB connection pool, and the ephemeris. The land mask is imported
   lazily (`darksky._land_mask_mod`) because it materialises a ~933 MB array and only
   `find_nearby` calls `is_land`; on a cold container that load lands in the handler
   rather than in init.

@@ -83,6 +83,7 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_lightdome_index.py` | `light_dome.py` | — | Precomputed light-dome H3 index round-trip and lookup |
 | `test_poi_index.py` | `darksky.py` | — | OSM POI index loader/encoder, POI-first candidate surfacing, naming gates |
 | `test_water_prefilter.py` | `darksky.py` | — | Land-mask pre-filter of dark candidates |
+| `test_lake_mask.py` | `darksky.py`, `scripts/build_lake_mask.py`, `scripts/osm_poi_builder.py` | — | Large-lake filtering of raw pixels and POIs, shoreline/island retention, mask builder |
 | `test_jit_geocoding.py` | `darksky.py` | — | Reverse-geocode dedup and just-in-time naming |
 | `test_perf_changes.py` | `darksky.py` | — | Output-preserving guarantees of shipped perf optimizations |
 | `test_small_window.py` | `darksky.py` | — | Right-sized raster windows: fetch-path selection (peek/two-step), VIIRS-only dome fetch, kill switch, degradation, output equivalence vs the legacy always-big path |

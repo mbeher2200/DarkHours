@@ -11,10 +11,12 @@ observatory/attraction/information/tourism/pier/lighthouse/tower/summer_camp/spo
 stadium/track/playground/pitch/firepit/dog_park/disc_golf_course/bandstand/beach_resort/
 amusement_arcade/historic — across the amenity/tourism/highway/man_made/leisure/historic keys.
 
-Two build-time filters keep the index lean despite the broad tag set:
+Three build-time filters keep the index lean and reachable despite the broad tag set:
   - junk-name / closed (`_is_usable_name`, `_is_open`) drop unusable or decommissioned POIs;
   - a DARK PREFILTER drops any POI in a Bortle > 4 area (it could never be a result), using
-    the local light-pollution grids — so bright urban POIs cost nothing.
+    the local light-pollution grids — so bright urban POIs cost nothing;
+  - an OPEN-WATER filter drops any POI more than ~1 km out on a large lake (reef lights,
+    shipwrecks), using cache/lake_mask.npz.
 
 --- GETTING THE SOURCE DATA ---
 
@@ -30,6 +32,9 @@ let scripts/update_pois.sh download the latest. Used at BUILD TIME ONLY.
     python scripts/osm_poi_builder.py Temp/us-260608.osm.pbf
     # output → cache/osm_pois.npz  (committed via a .gitignore exception; images COPY it)
 
+    python scripts/osm_poi_builder.py --prune-lakes
+    # re-applies the open-water filter to the existing cache/osm_pois.npz (no .pbf needed)
+
 --- LICENSE / ATTRIBUTION ---
 
 Source data © OpenStreetMap contributors, licensed ODbL. The derived index in
@@ -44,6 +49,7 @@ docs/OSM_POI_INDEX.md.
 """
 
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
@@ -72,6 +78,15 @@ _KEYFILTER_KEYS = ("amenity", "tourism", "highway", "man_made", "leisure", "hist
 # committed index holds only usable, dark-located POIs regardless of how broad the tag set
 # is. Needs the local light-pollution grids; if they're unavailable we keep everything.
 DARK_KEEP_BORTLE = 4
+
+# Open-water filter: a POI is dropped when every lake-mask cell within this distance is all
+# lake. Piers, breakwater lights and small-island campgrounds are closer to land than this.
+OPEN_WATER_KM = 1.0
+# POIs that pass that test but stand on islands too small for the lake mask.
+_ISLAND_POIS = frozenset({
+    "Singer Castle", "Granite Island Lighthouse", "Gull Rock Lighthouse",
+    "Skillagalee Island (Ile Aux Galets) Lighthouse",
+})
 
 # poi_type code = index into this tuple (stored as uint8). Existing indices are a stored
 # contract (the .npz, darksky._POI_TYPE_LABELS, and the frontend all mirror this order);
@@ -171,6 +186,36 @@ def _is_open(tags) -> bool:
     return not (tags.get("disused") or tags.get("abandoned"))
 
 
+def _engine():
+    """darkhours.darksky, importable when this file runs as a script (scripts/ is on
+    sys.path then, not the repo root)."""
+    _repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _repo not in sys.path:
+        sys.path.insert(0, _repo)
+    from darkhours import darksky
+    return darksky
+
+
+def _in_open_water(lat: float, lon: float, name: str, mask) -> bool:
+    """True when the point is on a large lake with no land within OPEN_WATER_KM.
+
+    `mask` is a darksky._LakeMask, or None (then nothing is dropped).
+    """
+    if mask is None or name in _ISLAND_POIS or not bool(mask.contains(lat, lon)):
+        return False
+    cell_km = 111.2 / mask.per_deg
+    lon_km = cell_km * math.cos(math.radians(lat))
+    n_r, n_c = math.ceil(OPEN_WATER_KM / cell_km), math.ceil(OPEN_WATER_KM / lon_km)
+    # Position inside the point's own cell, then the gap from there to each nearby cell.
+    y = (mask.north - lat) * mask.per_deg % 1.0
+    x = (lon - mask.west) * mask.per_deg % 1.0
+    dr, dc = np.mgrid[-n_r:n_r + 1, -n_c:n_c + 1]
+    gap_y = np.maximum(np.maximum(dr - y, y - dr - 1), 0) * cell_km
+    gap_x = np.maximum(np.maximum(dc - x, x - dc - 1), 0) * lon_km
+    near = np.hypot(gap_x, gap_y) <= OPEN_WATER_KM
+    return bool(mask.contains(lat - dr[near] / mask.per_deg, lon + dc[near] / mask.per_deg).all())
+
+
 _lookup_fn = None   # cached darksky.lookup (None until first use / if rasters absent)
 _dark_lookup_ok = True
 
@@ -183,12 +228,7 @@ def _bortle_at(lat: float, lon: float) -> "int | None":
         return None
     if _lookup_fn is None:
         try:
-            # Running as a script puts scripts/ on sys.path, not the repo root — add it so
-            # `darkhours` imports. lookup() reads the local grids relative to cwd.
-            _repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            if _repo not in sys.path:
-                sys.path.insert(0, _repo)
-            from darkhours import darksky as _ds
+            _ds = _engine()
             _lookup_fn = _ds.lookup
             if _ds.lookup(0.0, 0.0) is None and _ds.lookup(39.0, -105.0) is None:
                 # Grids genuinely unavailable (both ocean and a known-land point return None).
@@ -259,6 +299,23 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types) -> dict:
     return {"cells": int(cells.size), "unique_names": len(uniq)}
 
 
+def prune_open_water(path: str = OUT_FILE) -> list:
+    """Drop open-water POIs from an existing index in place. Returns the dropped names."""
+    mask = _engine()._load_lake_mask()
+    if mask is None:
+        sys.exit("cache/lake_mask.npz not found — run scripts/build_lake_mask.py first")
+    with np.load(path) as npz:
+        col = {k: npz[k] for k in npz.files}
+    uniq = col["names_blob"].tobytes().decode("utf-8").split("\x00")
+    names = [uniq[c] for c in col["name_codes"]]
+    drop = np.array([_in_open_water(float(la), float(lo), nm, mask)
+                     for la, lo, nm in zip(col["lats"], col["lons"], names)], dtype=bool)
+    keep = ~drop
+    encode_poi_npz(path, col["cells"][keep], col["lats"][keep], col["lons"][keep],
+                   [n for n, k in zip(names, keep) if k], col["poi_types"][keep])
+    return [n for n, d in zip(names, drop) if d]
+
+
 def _filter_to_small_pbf(pbf_path: str, small_path: str) -> int:
     """Pass 1: stream the (multi-GB) source, keep only named POIs of our types, and write
     them — plus the child nodes their geometry needs (ForwardReferenceWriter's default
@@ -304,11 +361,16 @@ def build_index(pbf_path: str) -> None:
         .with_filter(osmium.filter.KeyFilter(*_KEYFILTER_KEYS))
     )
 
+    lake_mask = _engine()._load_lake_mask()
+    if lake_mask is None:
+        print("  cache/lake_mask.npz not found — open-water filter skipped")
+
     # cell → (priority, lat, lon, name, type_code). One POI per H3 cell (best priority).
     best: dict[int, tuple] = {}
     n_seen = 0
     n_named = 0
     n_bright = 0
+    n_water = 0
     for obj in fp:
         # Skip the raw ways that with_areas() re-emits as areas (avoid double counting);
         # standalone tagged nodes and assembled areas carry the tags we need.
@@ -329,6 +391,10 @@ def build_index(pbf_path: str) -> None:
                 continue
             lat, lon = center
         else:
+            continue
+
+        if _in_open_water(lat, lon, name, lake_mask):
+            n_water += 1
             continue
 
         # Dark prefilter: a POI in a Bortle > DARK_KEEP_BORTLE area can never be a result.
@@ -352,7 +418,7 @@ def build_index(pbf_path: str) -> None:
     _dark_note = ("(dark grids unavailable — no dark prefilter applied)"
                   if not _dark_lookup_ok else f"dropped {n_bright:,} too-bright")
     print(f"  Matched {n_seen:,} POI-typed objects; kept {n_named:,} dark+named "
-          f"[{_dark_note}]; {len(best):,} unique H3 cells after dedup")
+          f"[{_dark_note}; dropped {n_water:,} in open water]; {len(best):,} unique H3 cells after dedup")
     if not best:
         print("  No POIs found — aborting (is this a valid .osm.pbf with the expected tags?)")
         sys.exit(1)
@@ -382,8 +448,18 @@ def build_index(pbf_path: str) -> None:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pbf", type=Path, help="input Geofabrik .osm.pbf (US extract)")
+    ap.add_argument("pbf", type=Path, nargs="?", help="input Geofabrik .osm.pbf (US extract)")
+    ap.add_argument("--prune-lakes", action="store_true",
+                    help="only drop open-water POIs from the existing index")
     args = ap.parse_args(argv)
+    if args.prune_lakes:
+        dropped = prune_open_water()
+        print(f"Dropped {len(dropped)} open-water POIs from {OUT_FILE}")
+        for name in sorted(dropped):
+            print(f"  {name}")
+        return 0
+    if args.pbf is None:
+        ap.error("a .osm.pbf is required unless --prune-lakes is given")
     if not args.pbf.exists():
         ap.error(f"input file not found: {args.pbf}")
     build_index(str(args.pbf))

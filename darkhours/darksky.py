@@ -658,6 +658,13 @@ _padus_h3_cache: "dict | object | None" = None  # None = not yet attempted
 _POI_H3_FILENAME = "osm_pois.npz"
 _POI_UNAVAILABLE = object()     # singleton: tried to load, file missing or unreadable
 _poi_h3_cache: "object | None" = None  # None = not yet attempted
+
+# Large-lake mask — module-level lazy-load cache, same pattern as the indexes above.
+# Built by scripts/build_lake_mask.py. See docs/LAKE_MASK.md.
+_LAKE_MASK_FILENAME = "lake_mask.npz"
+_LAKE_MASK_UNAVAILABLE = object()   # singleton: tried to load, file missing or unreadable
+_lake_mask_cache: "object | None" = None  # None = not yet attempted
+
 # poi_type code = index into this tuple (must match scripts/osm_poi_builder.POI_TYPE_LABELS).
 _POI_TYPE_LABELS = (
     "parking", "viewpoint", "camp_site", "rest_area",
@@ -1393,6 +1400,18 @@ def _extract_dark_sky_candidates(
         if poi_candidates:
             return poi_candidates
 
+    # ── Large lakes ───────────────────────────────────────────────────────────
+    # _glm.is_land() is ocean-only: it calls the Great Lakes land. Applied to raw pixels
+    # only. POIs are cleared of open-water entries when their index is built, because a
+    # mapped campground or pier on a small island can sit in an all-lake cell.
+    lake_mask = _load_lake_mask()
+    if lake_mask is not None:
+        on_shore = ~lake_mask.contains(
+            lat_grid[candidate_rows, candidate_cols], lon_grid[candidate_rows, candidate_cols])
+        candidate_rows, candidate_cols = candidate_rows[on_shore], candidate_cols[on_shore]
+        if candidate_rows.size == 0:
+            return []
+
     # ── Pre-sort by distance and cap ─────────────────────────────────────────
     # _cluster_points is O(N²) in haversine calls; a rural 150-mile search can
     # yield 250 000+ dark pixels.  Sorting and slicing here keeps _cluster_points
@@ -1914,6 +1933,88 @@ def _poi_h3_path() -> "Path | None":
         if candidate.exists():
             return candidate
     return None
+
+
+def _lake_mask_path() -> "Path | None":
+    """Resolve the lake mask (.npz) path: env override → repo layout → Lambda layout."""
+    env_override = os.environ.get("PYNIGHTSKY_LAKE_MASK_PATH")
+    if env_override:
+        p = Path(env_override)
+        return p if p.exists() else None
+    for candidate in (
+        Path(__file__).parent.parent / "cache" / _LAKE_MASK_FILENAME,
+        Path("/app/cache") / _LAKE_MASK_FILENAME,
+    ):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+class _LakeMask:
+    """Cells that lie entirely on a large lake, as sorted runs of flat indices
+    (row * width + col) on the VIIRS 15-arc-second grid. Islands and shorelines are not
+    in it. See scripts/build_lake_mask.py and docs/LAKE_MASK.md."""
+
+    __slots__ = ("starts", "lengths", "west", "north", "per_deg", "width", "height")
+
+    def __init__(self, starts, lengths, grid):
+        self.starts = starts            # np.ndarray[int64], ascending
+        self.lengths = lengths          # np.ndarray[uint16], cells in each run
+        self.west, self.north, self.per_deg = (float(v) for v in grid[:3])
+        self.width, self.height = int(grid[3]), int(grid[4])
+
+    def contains(self, lats, lons) -> "np.ndarray":
+        """Bool array: True where the point's cell is all lake."""
+        import numpy as np
+        row = np.floor((self.north - np.asarray(lats, dtype=np.float64)) * self.per_deg)
+        col = np.floor((np.asarray(lons, dtype=np.float64) - self.west) * self.per_deg)
+        row = row.astype(np.int64)
+        flat = row * self.width + col.astype(np.int64) % self.width
+        on_grid = (row >= 0) & (row < self.height)
+        if self.starts.size == 0 or not bool(on_grid.any()):
+            return np.zeros(flat.shape, dtype=bool)
+        # Search only the runs near the queried points; the mask is global.
+        lo = max(0, int(np.searchsorted(self.starts, flat[on_grid].min(), side="right")) - 1)
+        hi = int(np.searchsorted(self.starts, flat[on_grid].max(), side="right"))
+        if hi <= lo:
+            return np.zeros(flat.shape, dtype=bool)
+        starts, lengths = self.starts[lo:hi], self.lengths[lo:hi]
+        i = np.searchsorted(starts, flat, side="right") - 1
+        return on_grid & (i >= 0) & (flat - starts[i] < lengths[i])
+
+
+def _load_lake_mask() -> "_LakeMask | None":
+    """Lazy-load the lake mask once per process; cache the result.
+
+    Returns None (and caches that failure) if the .npz is missing or unreadable, in which
+    case find_nearby falls back to ocean-only filtering.
+    """
+    global _lake_mask_cache
+    if _lake_mask_cache is _LAKE_MASK_UNAVAILABLE:
+        return None
+    if _lake_mask_cache is not None:
+        return _lake_mask_cache  # type: ignore[return-value]
+
+    path = _lake_mask_path()
+    if path is None:
+        log.debug("Lake mask (.npz) not found; inland-water filter disabled.")
+        _lake_mask_cache = _LAKE_MASK_UNAVAILABLE
+        return None
+
+    try:
+        import numpy as np
+        with np.load(path) as npz:
+            starts  = np.cumsum(npz["start_deltas"], dtype=np.int64)
+            lengths = npz["lengths"]
+            grid    = npz["grid"]
+        _lake_mask_cache = _LakeMask(starts, lengths, grid)
+        log.debug("Lake mask loaded: %d runs.", starts.size)
+    except Exception as exc:
+        log.debug("Lake mask load failed: %s", exc)
+        _lake_mask_cache = _LAKE_MASK_UNAVAILABLE
+        return None
+
+    return _lake_mask_cache  # type: ignore[return-value]
 
 
 class _PoiIndex:
