@@ -2,6 +2,9 @@ import type { NearbyPlace, NearbyResult } from '../types'
 import { fmtDist, fmtRadiusDist } from '../format'
 import { Navigation } from 'lucide-react'
 
+// Top of the radius slider in ReportCard.
+const MAX_RADIUS_MILES = 100
+
 // ── Nearby dark-sky results ──────────────────────────────────────────────────
 
 export function nearbyBortleClass(bortleClass: number | null): string {
@@ -123,6 +126,7 @@ export function NearbyResults(
             ? `No other Bortle 1 sites within ${fmtRadiusDist(radius_miles, imperial)}.`
             : `Nothing much darker within ${fmtRadiusDist(radius_miles, imperial)}.`
           }
+          {!best_available && origin_bortle > 1 && radius_miles < MAX_RADIUS_MILES && ' Try a wider radius.'}
           {best_available && origin_bortle > 1 && (
             <> Closest darker spot: <span className={nearbyBortleClass(best_available.bortle_class)}>Bortle {best_available.bortle_class}</span>, {distOf(best_available)} {best_available.direction}{formatDriveTime(best_available.drive_minutes) ? ` · ${formatDriveTime(best_available.drive_minutes)} drive` : ''}  ({placeNode(best_available)})</>
           )}

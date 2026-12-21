@@ -752,6 +752,8 @@ def print_nearby(result: dict | None, ctx: FormatCtx) -> None:
             print(f"  Closest: Bortle {n['bortle_class']}"
                   f"  ·  {ctx.fmt_dist(n['distance_miles'])} {n['direction']}"
                   f"  ({n['name']})")
+        else:
+            print("  Try a wider radius.")
         print()
         return
 

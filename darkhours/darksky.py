@@ -673,6 +673,21 @@ _POI_TYPE_LABELS = (
     "summer_camp", "firepit", "beach_resort", "historic",
 )
 
+# When no drivable place in a US search is dark enough, find_nearby offers places up to this
+# class instead, limited to types that are a spot to set up. Signs, historic sites and
+# generic attractions are left out.
+_FALLBACK_POI_BORTLE = 4
+_FALLBACK_POI_TYPES = frozenset({
+    "parking", "viewpoint", "camp_site", "rest_area", "caravan_site", "picnic_site",
+    "observatory", "pier", "lighthouse", "tower",
+})
+
+# "City, ST" suffixes that mean the reverse-geocoded point is in the US. Puerto Rico is left
+# out because the POI index has no places there.
+_US_STATES = frozenset(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV "
+    "NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
+
 _AREA_PRIORITY = {
     "wilderness":      0,
     "national_park":   1,
@@ -1282,6 +1297,7 @@ def _extract_dark_sky_candidates(
     lon_grid: "np.ndarray | None" = None,
     land_mask: "np.ndarray | None" = None,
     viirs_sqm_arr: "np.ndarray | None" = None,
+    raw_fallback: bool = True,
 ) -> list:
     """
     Pure numpy function — no I/O (the caller loads poi_index), no scipy dependency.
@@ -1293,7 +1309,7 @@ def _extract_dark_sky_candidates(
     POI-first reachability: when poi_index is given, the dark mask is intersected with
     the routable OSM POI index; if any POI falls on a dark pixel, ONLY those POIs are
     returned (is_poi=True, pre-named, routable). Raw backcountry pixels (is_poi=False)
-    are the fallback, returned only when no POI intersects.
+    are the fallback, returned only when no POI intersects and raw_fallback is True.
 
     Pre-sorts by distance and caps at _MAX_ARRAY_EXTRACT candidates before
     materialising any Python objects, bounding _cluster_points to at most
@@ -1399,6 +1415,8 @@ def _extract_dark_sky_candidates(
         )
         if poi_candidates:
             return poi_candidates
+    if not raw_fallback:
+        return []
 
     # ── Lakes ─────────────────────────────────────────────────────────────────
     # _glm.is_land() is ocean-only: it calls the Great Lakes land. Applied to raw pixels
@@ -2236,6 +2254,19 @@ def _is_in_us(lat: float, lon: float) -> bool:
     return (18.0 <= lat <= 72.0) and (-180.0 <= lon <= -66.0)
 
 
+def _is_us_settlement(name: "str | None") -> bool:
+    """True for a _settlement() name ending in a US state code ("Moab, UT").
+
+    _is_in_us is a box that also covers most of Canada and Mexico; this tells them apart.
+    """
+    return bool(name) and name.rpartition(", ")[2] in _US_STATES
+
+
+def _on_restricted_land(c: dict, padus_index: "_PadusIndex | None") -> bool:
+    """True when the candidate is on a PAD-US blacklisted cell (military, tribal, closed)."""
+    return _offline_tier_name(dict(c), padus_index, None)[0] == "discard"
+
+
 def _dark_threshold(origin_bortle: int) -> int:
     """Bortle ceiling for 'darker than origin' candidates: one class darker, capped at 3.
 
@@ -2547,7 +2578,8 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
       results         list[dict]  — dark clusters meeting the threshold
       light_domes     list[dict]  — bright city glows visible from the origin
       has_dark_sky    bool
-      best_available  dict | None — nearest/darkest point when threshold not met
+      best_available  dict | None — nearest/darkest raw point when threshold not met
+                      (always None for US origins, which only get drivable places)
 
     Each result/dome/best_available entry has:
       name, bortle_class, sqm, distance_miles, direction
@@ -2688,15 +2720,37 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
             )
 
         # ── Dark-sky candidates (pure numpy, no scipy required) ───────────────
-        with prof.phase("extract dark candidates"):
-            dark_candidates = _extract_dark_sky_candidates(
+        def _extract(threshold: int, **kwargs) -> list:
+            return _extract_dark_sky_candidates(
                 viirs_arr, falchi_arr,
                 _min_lat, _max_lat, _min_lon, _max_lon,
-                lat, lon, radius_miles, dark_threshold,
-                poi_index=_poi_index,
+                lat, lon, radius_miles, threshold,
                 lat_grid=_lat_grid, lon_grid=_lon_grid,
-                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr,
+                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr, **kwargs,
             )
+
+        # Results are places to drive to. In the US that means POIs only: dark enough ones
+        # first, then slightly brighter ones, then nothing. Raw pixels are for searches the
+        # US-only POI index can't serve.
+        _origin_settlement: "str | None" = None
+        _origin_named = False
+        _allow_raw = True
+        with prof.phase("extract dark candidates"):
+            dark_candidates = _extract(
+                dark_threshold, poi_index=_poi_index, raw_fallback=_poi_index is None)
+            if _poi_index is not None:
+                _padus = _load_padus_h3_index()
+                if all(_on_restricted_land(c, _padus) for c in dark_candidates):
+                    _origin_settlement, _origin_named = _settlement(lat, lon), True
+                    _allow_raw = not _is_us_settlement(_origin_settlement)
+                    if _allow_raw:
+                        dark_candidates = dark_candidates or _extract(dark_threshold)
+                    elif origin_bortle > _FALLBACK_POI_BORTLE:
+                        dark_candidates = [
+                            c for c in _extract(_FALLBACK_POI_BORTLE, poi_index=_poi_index,
+                                                raw_fallback=False)
+                            if c["poi_type"] in _FALLBACK_POI_TYPES
+                        ]
         _funnel["extract_raw"] = len(dark_candidates)
         _funnel["poi_first"] = bool(dark_candidates) and bool(dark_candidates[0].get("is_poi"))
 
@@ -2810,16 +2864,10 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
     best_available = None
     best_candidate = None
     with prof.phase("best-available numpy pass"):
-        if not dark_candidates and origin_bortle > 1:
+        if not dark_candidates and origin_bortle > 1 and _allow_raw:
             # Lazy: only run the second numpy pass when there are no proper dark clusters.
             # Uses a looser threshold (anything darker than origin) to find a fallback.
-            all_darker = _extract_dark_sky_candidates(
-                viirs_arr, falchi_arr,
-                _min_lat, _max_lat, _min_lon, _max_lon,
-                lat, lon, radius_miles, dark_threshold=origin_bortle - 1,
-                lat_grid=_lat_grid, lon_grid=_lon_grid,
-                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr,
-            )
+            all_darker = _extract(origin_bortle - 1)
         if all_darker:
             best_candidate = sorted(
                 all_darker, key=lambda p: (p["bortle_class"], p["distance_miles"])
@@ -2830,7 +2878,8 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
     # Also exclude the county's principal city (e.g. "Los Angeles, CA" when searching
     # from Culver City), populated as a free side-effect of _nominatim_settlement().
     with prof.phase("origin settlement"):
-        _origin_settlement = _settlement(lat, lon)
+        if not _origin_named:
+            _origin_settlement = _settlement(lat, lon)
         _exclude: set[str] = set()
         if _origin_settlement and _origin_settlement != _OVER_WATER:
             _exclude.add(_origin_settlement)

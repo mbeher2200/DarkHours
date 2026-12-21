@@ -28,8 +28,18 @@ wilderness coordinate to a far-off road. A POI is, by construction, an establish
 with a road, a name, and a coordinate. So when a POI falls inside a dark area:
 - **Surface the POI** (`is_poi=True`) — reachable + pre-named (no reverse-geocode).
 - **Route only POIs** — raw fallbacks are never sent to the route matrix.
-- **Fallback to raw pixels** (`is_poi=False`) only when *no* POI intersects the dark area;
-  the frontend marks these "Remote" and links the raw coordinate to a map.
+- **US origins get POIs only**, in this order:
+
+  | Step | Offered |
+  |---|---|
+  | 1 | POIs at the normal threshold (Bortle ≤ 3, and darker than the origin) |
+  | 2 | If none are usable and the origin is Bortle 5+: Bortle ≤ 4 POIs of the types in `_FALLBACK_POI_TYPES` |
+  | 3 | Nothing. `best_available` is null and the UI suggests a wider radius |
+
+  A POI on a PAD-US blacklisted cell is not usable. The origin counts as US when its
+  reverse-geocoded name ends in a state code (`_is_us_settlement`).
+- **Raw pixels** (`is_poi=False`) are the fallback for origins outside the US, or when the
+  index file is missing. The frontend marks these "Remote" and links the raw coordinate to a map.
 
 ## POI types
 
@@ -89,7 +99,8 @@ So the builder filters up front:
   can't be read → `find_nearby` degrades to raw-pixel extraction. Prewarmed on the worker
   (`apps/worker/handler.py` `_prewarm`).
 - `_extract_dark_sky_candidates(..., poi_index=...)` — after the dark mask is built, calls
-  `_extract_poi_candidates`; if any POI hits a dark pixel, returns POIs, else raw pixels.
+  `_extract_poi_candidates`; if any POI hits a dark pixel, returns POIs, else raw pixels
+  (or nothing with `raw_fallback=False`, which US searches use).
 - `_extract_poi_candidates(...)` — bbox-prefilters the index to the search window, projects
   each POI to its raster pixel (inverse of the lat/lon `linspace` grids), keeps those whose
   pixel is dark, and emits candidate dicts (`is_poi=True`, `name`, `poi_type`, true coord).

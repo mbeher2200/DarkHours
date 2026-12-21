@@ -82,6 +82,7 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_landscape_prominence.py` | `light_dome.py` | — | Dome prominence gating and sky-state classification |
 | `test_lightdome_index.py` | `light_dome.py` | — | Precomputed light-dome H3 index round-trip and lookup |
 | `test_poi_index.py` | `darksky.py` | — | OSM POI index loader/encoder, POI-first candidate surfacing, naming gates |
+| `test_drivable_places.py` | `darksky.py`, `render_report.py` | — | US searches return drivable places only: Bortle 4 step, empty result, non-US raw fallback |
 | `test_water_prefilter.py` | `darksky.py` | — | Land-mask pre-filter of dark candidates |
 | `test_lake_mask.py` | `darksky.py`, `scripts/build_lake_mask.py`, `scripts/osm_poi_builder.py` | — | Lake filtering of raw pixels and POIs, shoreline/island retention, mask builder |
 | `test_jit_geocoding.py` | `darksky.py` | — | Reverse-geocode dedup and just-in-time naming |
