@@ -53,6 +53,7 @@ docs/OSM_POI_INDEX.md.
 """
 
 import argparse
+import json
 import math
 import os
 import re
@@ -79,6 +80,7 @@ except ImportError:         # loaded by path (tests), so scripts/ is not on sys.
 RESOLUTION = 7   # ~5 km hex — matches the PAD-US index; used for build-time dedup
 OUT_DIR    = "cache"
 OUT_FILE   = os.path.join(OUT_DIR, "osm_pois.npz")
+KNOWN_STOPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "poi_known_stops.json")
 
 # Keys whose objects we inspect (C++ pre-filter; exact-key match excludes lifecycle
 # prefixes like disused:amenity).
@@ -342,6 +344,34 @@ def read_poi_npz(path) -> dict:
     return col
 
 
+def check_known_stops(col: dict, path: str = KNOWN_STOPS) -> list:
+    """Compare an index with the stops people have confirmed (scripts/poi_known_stops.json).
+
+    Returns a line per mismatch. A place is checked only if this index covers it, so a
+    single-state build does not report the others.
+    """
+    with open(path) as f:
+        known = json.load(f)
+    lats, lons = np.asarray(col["lats"], float), np.asarray(col["lons"], float)
+    problems = []
+    for item in known:
+        (lat, lon), stop = item["place"], item["stop"]
+        near = np.hypot((lats - lat) * 69.05, (lons - lon) * 69.17 * math.cos(math.radians(lat)))
+        if not near.size or near.min() > 25:
+            continue
+        rows = [i for i in np.flatnonzero(near < 1) if col["names"][i] == item["name"]]
+        if not rows:
+            problems.append(f"{item['name']}: missing")
+            continue
+        i = rows[0]
+        at = col["stops"][i][:2] if col["stops"][i][0] == col["stops"][i][0] else (lats[i], lons[i])
+        miles = math.hypot((at[0] - stop[0]) * 69.05,
+                           (at[1] - stop[1]) * 69.17 * math.cos(math.radians(lat)))
+        if miles > 0.06:
+            problems.append(f"{item['name']}: stop is {miles:.2f} mi from the confirmed one")
+    return problems
+
+
 def merge_indexes(paths, out_path: str = OUT_FILE) -> int:
     """Combine per-state index files. A cell present in several keeps the best POI type."""
     best: dict = {}
@@ -483,7 +513,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     for rank, lat, lon, name, code, rings in kept:
         ptype = POI_TYPE_LABELS[code]
         if ptype == "parking":
-            stop = access.lot_stop(lat, lon)
+            stop = access.lot_stop(lat, lon, rings[0] if rings else ())
         else:
             stop = access.stop_for(lat, lon, rings, poi_access.RV_PARK_MILES
                                    if ptype == "caravan_site" else poi_access.DRIVE_UP_MILES)
@@ -541,6 +571,13 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     print(f"  By type: {type_counts}")
 
 
+def _report_known_stops(path: str) -> int:
+    problems = check_known_stops(read_poi_npz(path))
+    for line in problems:
+        print(f"  KNOWN STOP CHANGED: {line}")
+    return 1 if problems else 0
+
+
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -553,7 +590,7 @@ def main(argv: "list[str] | None" = None) -> int:
     args = ap.parse_args(argv)
     if args.merge:
         print(f"Merged {merge_indexes(args.merge, args.out):,} POIs into {args.out}")
-        return 0
+        return _report_known_stops(args.out)
     if args.prune_lakes:
         dropped = prune_open_water()
         print(f"Dropped {len(dropped)} open-water POIs from {OUT_FILE}")
@@ -565,7 +602,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if not args.pbf.exists():
         ap.error(f"input file not found: {args.pbf}")
     build_index(str(args.pbf), args.out)
-    return 0
+    return _report_known_stops(args.out)
 
 
 if __name__ == "__main__":

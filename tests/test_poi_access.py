@@ -44,6 +44,14 @@ PLACE = _at(0, 0)
     ({"highway": "track", "name": "Silver Comet Trail"}, False),
     ({"highway": "track", "motor_vehicle": "yes"}, True),
     ({"highway": "track", "name": "Farm Road", "motor_vehicle": "no"}, False),
+    ({"highway": "track", "name": "Main Road", "surface": "dirt"}, False),
+    ({"highway": "track", "name": "Forest Road 28", "surface": "gravel"}, True),
+    ({"highway": "unclassified", "4wd_only": "yes"}, False),
+    ({"highway": "unclassified", "smoothness": "horrible"}, False),
+    ({"highway": "service", "smoothness": "very_bad", "tracktype": "grade2"}, True),
+    ({"highway": "track", "name": "Gap Road", "smoothness": "very_bad", "tracktype": "grade3"}, False),
+    ({"highway": "unclassified", "name": "High Shoals Road", "access": "customers"}, True),
+    ({"highway": "service", "service": "driveway", "access": "permissive"}, True),
     ({"highway": "path"}, False),
 ])
 def test_is_drivable(tags, expected):
@@ -62,6 +70,59 @@ def test_is_drivable(tags, expected):
 ])
 def test_is_public_lot(tags, expected):
     assert access.is_public_lot(tags) is expected
+
+
+@pytest.mark.parametrize("tags,expected", [
+    ({"highway": "residential", "access": "private"}, True),
+    ({"highway": "service", "motor_vehicle": "no"}, True),
+    ({"highway": "service", "access": "private", "motor_vehicle": "yes"}, False),
+    ({"highway": "residential"}, False),
+    ({"highway": "path", "access": "private"}, False),
+])
+def test_is_private_road(tags, expected):
+    assert access.is_private_road(tags) is expected
+
+
+def test_lot_pin_moves_onto_the_aisle_through_it():
+    aisle = _line((0.01, -1), (0.01, 1))
+    m = access.AccessMap([_at(0, 0)], [aisle], [], sizes=[1000], aisles=[aisle])
+    assert tuple(m.lots[0]) == pytest.approx(_at(0.01, 0))
+    far = access.AccessMap([_at(0, 0)], [aisle], [], sizes=[1000], aisles=[_line((0.1, -1), (0.1, 1))])
+    assert tuple(far.lots[0]) == pytest.approx(_at(0, 0))
+
+
+def _index(name, place, stop):
+    return {"names": [name], "lats": [place[0]], "lons": [place[1]], "stops": [(*stop, 0.7, 0)]}
+
+
+def test_confirmed_stops_are_checked(tmp_path):
+    known = tmp_path / "known.json"
+    known.write_text('[{"name": "Lookout", "place": [34.25, -84.13], "stop": [34.243, -84.137]}]')
+
+    def check(name, place, stop):
+        return builder.check_known_stops(_index(name, place, stop), known)
+
+    place = (34.25, -84.13)
+    assert check("Lookout", place, (34.2433, -84.1373)) == []
+    assert "Lookout: stop is" in check("Lookout", place, (34.2451, -84.1387))[0]
+    assert check("Other", place, place) == ["Lookout: missing"]
+    assert check("Moab", (38.57, -109.55), (38.57, -109.55)) == []
+
+
+def test_lot_on_a_private_road_is_dropped():
+    lot = _at(0, 0)
+    private, public = _line((0.01, -1), (0.01, 1)), _line((0.5, -1), (0.5, 1))
+    assert access.AccessMap([], [public], [], closed_roads=[private]).lot_stop(*lot) is None
+    assert access.AccessMap([], [private], [], closed_roads=[public]).lot_stop(*lot)[2:] == (0.0, False)
+
+
+def test_lot_center_is_inside_an_l_shaped_lot():
+    lot = [_at(0, 0), _at(0.1, 0), _at(0.1, 0.02), _at(0.02, 0.02), _at(0.02, 0.1), _at(0, 0.1), _at(0, 0)]
+    average = tuple(np.mean(lot, axis=0))
+    assert not access._inside(*average, [lot])
+    spot = access.lot_center(lot)
+    assert access._inside(*spot, [lot])
+    assert access._Segments([np.array(lot)]).miles(*spot) > 0.008
 
 
 @pytest.mark.parametrize("name,expected", [
@@ -146,8 +207,8 @@ def test_no_trail_to_the_lot():
 
 
 def test_hike_in_place_is_dropped():
-    m = access.AccessMap([_at(0.9, 0)], [FAR_ROAD], [_line((0, 0), (0.45, 0.45), (0.9, 0))])
-    assert m.stop_for(*PLACE) is None         # 0.9 mi straight, 1.27 mi on the trail
+    m = access.AccessMap([_at(0.9, 0)], [FAR_ROAD], [_line((0, 0), (0.45, 0.6), (0.9, 0))])
+    assert m.stop_for(*PLACE) is None         # 0.9 mi straight, 1.5 mi on the trail
 
 
 @pytest.mark.parametrize("tags,expected", [

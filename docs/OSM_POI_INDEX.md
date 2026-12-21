@@ -98,7 +98,7 @@ Checked in this order. "Road" means the nearest point on it.
 | Any | Public road within 0.03 mi | Road |
 | Any | Public road within 0.1 mi, but a real lot within 0.4 mi by trail | Lot |
 | Any | Public road within 0.1 mi | Road |
-| Any | Public lot within 1 mi along mapped roads and trails | Lot |
+| Any | Public lot within 1.25 mi along mapped roads and trails | Lot |
 | Any | No mapped trail, but a lot within 0.25 mi in a straight line | Lot |
 | Any | None of the above | Not in the index |
 
@@ -111,8 +111,16 @@ A place whose only parking is behind a gate is stored as gated, and results show
 
 - Public lot: `amenity=parking`, named or not, without a restrictive `access` tag or hours
   that end at sunset.
-- Public road: excludes driveways and private roads. A `highway=track` counts when it is tagged
-  open to vehicles, or named (and not a "trail").
+- Public road: excludes private roads, driveways not tagged open, `4wd_only=yes`, `smoothness` of
+  `horrible` or worse, and `very_bad` unless `tracktype` is `grade1` or `grade2`. `access=customers`
+  counts as open. A `highway=track` counts when it is tagged open to vehicles, or named (not a "trail")
+  and not bare ground.
+- A lot whose nearest road is private or cut off is not public, including lots in the index as
+  places themselves.
+- A lot's pin is on the service road or aisle through it, else the point inside it farthest from
+  its edges (`lot_center`).
+- `scripts/poi_known_stops.json` holds stops people have confirmed. The builder reports any that
+  moved and exits 1.
 - Gate: a `barrier` node on the road (`gate`, `lift_gate`, `swing_gate`, `sliding_gate`,
   `chain`). A gate tagged private or locked closes the road, unless the road itself is
   tagged open. A bollard or block always does.
