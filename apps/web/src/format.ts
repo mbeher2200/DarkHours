@@ -245,6 +245,11 @@ export function windUnitLabel(imp: boolean): string {
 }
 
 // Distance formatting: km ↔ mi (mirrors FormatCtx.dist)
+// A walk, to one decimal: fmtDist rounds to whole miles.
+export function fmtWalk(miles: number, imperial: boolean): string {
+  return imperial ? `${miles.toFixed(1)} mi` : `${(miles * 1.60934).toFixed(1)} km`
+}
+
 export function fmtDist(km: number, imp: boolean): string {
   if (imp) return `${Math.round(km * 0.621371).toLocaleString()} mi`
   return `${Math.round(km).toLocaleString()} km`

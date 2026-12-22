@@ -673,6 +673,21 @@ _POI_TYPE_LABELS = (
     "summer_camp", "firepit", "beach_resort", "historic",
 )
 
+# POI types that are somewhere to set up. The rest (signs, plaques, historic sites, wineries and
+# other attractions) are sights: find_nearby returns them only when there is no spot.
+_SPOT_TYPES = frozenset({
+    "parking", "viewpoint", "camp_site", "rest_area", "caravan_site", "picnic_site",
+    "observatory", "pier", "lighthouse", "tower",
+})
+# When no spot in a US search is dark enough, spots up to this class are offered instead.
+_FALLBACK_POI_BORTLE = 4
+
+# "City, ST" suffixes that mean the reverse-geocoded point is in the US. Puerto Rico is left
+# out because the POI index has no places there.
+_US_STATES = frozenset(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV "
+    "NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
+
 _AREA_PRIORITY = {
     "wilderness":      0,
     "national_park":   1,
@@ -801,9 +816,11 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     surfaced as tail_miles rather than collapsing the whole route to "no route" — the
     drivable portion up to that point is still real and worth showing.
 
-    Returns (None, None, [], None) for a route that's absent, ferry-only, or on any API
-    error — the caller decides whether an exception here should be cached (it re-raises
-    those).
+    A ferry leg is one AWS could not avoid (Avoid=Ferries prefers any land route), so the
+    route is kept with a "Car ferry" warning: the place is on an island a car ferry serves.
+
+    Returns (None, None, [], None) for a route that's absent, or on any API error — the
+    caller decides whether an exception here should be cached (it re-raises those).
     """
     resp = client.calculate_routes(
         Origin=[origin_lon, origin_lat],
@@ -815,15 +832,13 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     if not routes:
         return None, None, [], None
     legs = routes[0].get("Legs", [])
-    # A ferry-only "road" isn't actually driveable — treat like no route at all, even
-    # though GeoRoutes still reports a plausible-looking Duration/Distance for it.
-    if any(leg.get("Type") == "Ferry" for leg in legs):
-        return None, None, [], None
     warnings = []
+    if any(leg.get("Type") == "Ferry" for leg in legs):
+        warnings.append("Car ferry")
     for leg in legs:
         codes = [n.get("Code") for n in (leg.get("VehicleLegDetails") or {}).get("Notices", [])]
         if "ViolatedAvoidDirtRoad" in codes:
-            warnings = ["Dirt roads"]
+            warnings.append("Dirt roads")
             break
 
     tail_miles = None
@@ -842,11 +857,20 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     return mins, miles, warnings, tail_miles
 
 
+def _drive_to(c: dict) -> "tuple[float, float]":
+    """Where a route to this result ends: its parking spot, or the place itself."""
+    if c.get("park_lat") is not None and c.get("park_lon") is not None:
+        return c["park_lat"], c["park_lon"]
+    return c["lat"], c["lon"]
+
+
 def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> None:
     """Annotate each cluster dict with drive_minutes (int | None) via AWS Location GeoRoutes.
 
     AWS-backend only. Mutates in-place. Silently sets None on any API failure so the
     caller always has the field, just without a value.
+
+    Routes to the place's parking spot when the index has one (see _drive_to).
 
     Per-leg cached (origin→destination, rounded): repeat searches within 24 h skip
     the routing call entirely; only cache-missing legs are sent to AWS, in parallel
@@ -855,12 +879,11 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
     cached ETAs consistent regardless of when they were computed.
 
     Annotates drive_minutes (int | None), drive_miles (road distance, int | None),
-    warnings (list[str]): non-fatal avoidance violations (currently just dirt roads), and
+    warnings (list[str]): non-fatal avoidance violations (a car ferry, dirt roads), and
     tail_miles (float | None): set when the route's actual arrival point is more than
-    _TAIL_GAP_MILES from the requested destination (e.g. an island with no road) — the
+    _TAIL_GAP_MILES from where we asked to drive (e.g. an island with no road) — the
     drive_minutes/drive_miles up to that point are still real, but the last tail_miles
-    isn't drivable. A ferry-only route is treated the same as "no route"
-    (drive_minutes=drive_miles=None) since it isn't actually driveable.
+    isn't drivable. A route that needs a car ferry keeps its drive time, with a warning.
 
     Routes ONLY is_poi candidates: raw backcountry fallbacks have no established road
     access, so routing them wastes the API on an unreachable point. They get
@@ -879,7 +902,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
             c["warnings"] = []
             c["tail_miles"] = None
             continue
-        cached = cache.get(_drive_cache_key(origin_lat, origin_lon, c["lat"], c["lon"]))
+        cached = cache.get(_drive_cache_key(origin_lat, origin_lon, *_drive_to(c)))
         if cached is not None:
             if cached == _DRIVE_NO_ROUTE:
                 c["drive_minutes"], c["drive_miles"], c["warnings"], c["tail_miles"] = None, None, [], None
@@ -915,7 +938,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
     workers = min(_GEOCODE_MAX_WORKERS, len(misses))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futures = {ex.submit(_aws_route_one, client, origin_lat, origin_lon,
-                              c["lat"], c["lon"]): c for c in misses}
+                              *_drive_to(c)): c for c in misses}
         for fut in futures:
             c = futures[fut]
             try:
@@ -929,7 +952,7 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
                 continue
             c["drive_minutes"], c["drive_miles"] = mins, miles
             c["warnings"], c["tail_miles"] = warnings, tail_miles
-            cache.set(_drive_cache_key(origin_lat, origin_lon, c["lat"], c["lon"]),
+            cache.set(_drive_cache_key(origin_lat, origin_lon, *_drive_to(c)),
                       {"m": mins, "mi": miles, "w": warnings, "t": tail_miles}
                       if mins is not None else _DRIVE_NO_ROUTE,
                       ttl_seconds=_DRIVE_CACHE_TTL)
@@ -1282,6 +1305,7 @@ def _extract_dark_sky_candidates(
     lon_grid: "np.ndarray | None" = None,
     land_mask: "np.ndarray | None" = None,
     viirs_sqm_arr: "np.ndarray | None" = None,
+    raw_fallback: bool = True,
 ) -> list:
     """
     Pure numpy function — no I/O (the caller loads poi_index), no scipy dependency.
@@ -1293,7 +1317,7 @@ def _extract_dark_sky_candidates(
     POI-first reachability: when poi_index is given, the dark mask is intersected with
     the routable OSM POI index; if any POI falls on a dark pixel, ONLY those POIs are
     returned (is_poi=True, pre-named, routable). Raw backcountry pixels (is_poi=False)
-    are the fallback, returned only when no POI intersects.
+    are the fallback, returned only when no POI intersects and raw_fallback is True.
 
     Pre-sorts by distance and caps at _MAX_ARRAY_EXTRACT candidates before
     materialising any Python objects, bounding _cluster_points to at most
@@ -1396,9 +1420,12 @@ def _extract_dark_sky_candidates(
         poi_candidates = _extract_poi_candidates(
             poi_index, dark_mask, bortle_arr, sqm_arr,
             min_lat, max_lat, min_lon, max_lon, origin_lat, origin_lon,
+            lat_grid=lat_grid, lon_grid=lon_grid,
         )
         if poi_candidates:
             return poi_candidates
+    if not raw_fallback:
+        return []
 
     # ── Lakes ─────────────────────────────────────────────────────────────────
     # _glm.is_land() is ocean-only: it calls the Great Lakes land. Applied to raw pixels
@@ -2023,15 +2050,19 @@ class _PoiIndex:
     raster mask rather than binary-searching cells. Read from a compressed .npz with
     numpy only. See scripts/osm_poi_builder.py and docs/OSM_POI_INDEX.md."""
 
-    __slots__ = ("cells", "lats", "lons", "name_codes", "names", "poi_types")
+    __slots__ = ("cells", "lats", "lons", "name_codes", "names", "poi_types", "stops")
 
-    def __init__(self, cells, lats, lons, name_codes, names, poi_types):
+    def __init__(self, cells, lats, lons, name_codes, names, poi_types, stops=None):
         self.cells = cells              # np.ndarray[uint64], ascending (build-time dedup key)
         self.lats = lats                # np.ndarray[float32], the routable POI latitude
         self.lons = lons                # np.ndarray[float32], the routable POI longitude
         self.name_codes = name_codes    # np.ndarray[uint32], index into names, aligned
         self.names = names              # list[str], unique names (dictionary values)
         self.poi_types = poi_types      # np.ndarray[uint8], index into _POI_TYPE_LABELS
+        # (n, 4) float32: where to park (lat, lon; NaN = drive to the POI itself), the walk from
+        # there in miles, and 1 if the road in has a gate. None when the index file predates
+        # parking data.
+        self.stops = stops
 
 
 def _load_poi_h3_index() -> "_PoiIndex | None":
@@ -2066,8 +2097,14 @@ def _load_poi_h3_index() -> "_PoiIndex | None":
             name_codes = npz["name_codes"].astype(np.uint32, copy=False)
             poi_types  = npz["poi_types"].astype(np.uint8, copy=False)
             names_blob = npz["names_blob"].tobytes()
+            stops = None
+            if "stop_lats" in npz.files:
+                ferry = (npz["ferry"] if "ferry" in npz.files
+                         else np.zeros(npz["stop_lats"].size, dtype=bool))
+                stops = np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"],
+                                         npz["gated"], ferry])
         names = names_blob.decode("utf-8").split("\x00") if names_blob else []
-        _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types)
+        _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types, stops)
         log.debug("OSM POI index loaded: %d POIs (numpy .npz).", cells.size)
     except Exception as exc:
         log.debug("OSM POI index load failed: %s", exc)
@@ -2088,12 +2125,15 @@ def _extract_poi_candidates(
     max_lon: float,
     origin_lat: float,
     origin_lon: float,
+    lat_grid: "np.ndarray | None" = None,
+    lon_grid: "np.ndarray | None" = None,
 ) -> list:
     """Return candidate dicts for POIs that fall on a dark pixel (is_poi=True).
 
     Pure numpy + the in-memory index (no I/O). Bbox-prefilters the index to the search
-    window, projects each surviving POI to its raster pixel (the inverse of the
-    lat/lon linspace grids used to build dark_mask), and keeps those whose pixel is dark.
+    window, finds the raster pixel each surviving POI is in, and keeps those whose pixel is
+    dark. lat_grid/lon_grid are the pixel centers from _window_pixel_grid; without them the
+    window's own bounds are used, which can be off by a pixel.
     The POI's *true* coordinate is the destination; bortle/sqm are sampled at the pixel.
     """
     import numpy as np
@@ -2109,14 +2149,18 @@ def _extract_poi_candidates(
     if idx.size == 0:
         return []
 
-    # Invert the grids: lat_vals = linspace(max_lat, min_lat, rows) (row 0 = max_lat),
-    # lon_vals = linspace(min_lon, max_lon, cols) (col 0 = min_lon).
-    plat = lats[idx]
-    plon = lons[idx]
-    if max_lat == min_lat or max_lon == min_lon:
+    # Centers of the first and last row and column. Evenly spaced, so the nearest center to a
+    # POI is the pixel it is in.
+    plat = lats[idx].astype(np.float64)
+    plon = lons[idx].astype(np.float64)
+    top, bottom, left, right = max_lat, min_lat, min_lon, max_lon
+    if lat_grid is not None and lon_grid is not None:
+        top, bottom = float(lat_grid[0, 0]), float(lat_grid[-1, 0])
+        left, right = float(lon_grid[0, 0]), float(lon_grid[0, -1])
+    if top == bottom or left == right:
         return []
-    r = np.rint((max_lat - plat) / (max_lat - min_lat) * (rows - 1)).astype(np.int64)
-    c = np.rint((plon - min_lon) / (max_lon - min_lon) * (cols - 1)).astype(np.int64)
+    r = np.rint((top - plat) / (top - bottom) * (rows - 1)).astype(np.int64)
+    c = np.rint((plon - left) / (right - left) * (cols - 1)).astype(np.int64)
     np.clip(r, 0, rows - 1, out=r)
     np.clip(c, 0, cols - 1, out=c)
 
@@ -2142,8 +2186,19 @@ def _extract_poi_candidates(
             "name":           poi_index.names[int(poi_index.name_codes[gi])],
             "is_poi":         True,
             "poi_type":       _POI_TYPE_LABELS[int(poi_index.poi_types[gi])],
+            **_parking_fields(poi_index, gi),
         })
     return candidates
+
+
+def _parking_fields(poi_index: "_PoiIndex", i: int) -> dict:
+    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown;
+    gated, True when the road in has a gate; ferry, True when the only road in is by car ferry."""
+    lat, lon, walk, gated, ferry = ((None,) * 5 if poi_index.stops is None
+                                    else (None if v != v else float(v) for v in poi_index.stops[i]))
+    return {"park_lat": lat, "park_lon": lon,
+            "walk_miles": None if walk is None else round(walk, 2), "gated": bool(gated),
+            "ferry": bool(ferry)}
 
 
 def _poi_h3_lookup(
@@ -2165,6 +2220,31 @@ def _poi_h3_lookup(
     if i < cells.size and cells[i] == cell:
         return (index.names[int(index.name_codes[i])], _POI_TYPE_LABELS[int(index.poi_types[i])])
     return None
+
+
+def _poi_parking(lat: float, lon: float) -> "dict | None":
+    """Where to park for the POI at exactly this spot: lat, lon, walk_miles, gated and ferry.
+
+    None when no POI is there, or when you can drive to it. Unlike the name lookup, which
+    covers the whole H3 cell, this needs the POI itself to be within ~80 m.
+    """
+    if not _HAS_H3 or not _is_in_us(lat, lon):
+        return None
+    index = _load_poi_h3_index()
+    if index is None or index.stops is None:
+        return None
+    import numpy as np
+    cell = _h3_lib.str_to_int(_h3_lib.latlng_to_cell(lat, lon, 7))
+    i = int(np.searchsorted(index.cells, np.uint64(cell)))
+    if i >= index.cells.size or index.cells[i] != cell:
+        return None
+    if _haversine_miles(lat, lon, float(index.lats[i]), float(index.lons[i])) > 0.05:
+        return None
+    spot = _parking_fields(index, i)
+    if spot["park_lat"] is None:
+        return None
+    return {"lat": spot["park_lat"], "lon": spot["park_lon"],
+            "walk_miles": spot["walk_miles"], "gated": spot["gated"], "ferry": spot["ferry"]}
 
 
 def _poi_reverse_name(lat: float, lon: float) -> "str | None":
@@ -2234,6 +2314,19 @@ def _is_good_padus_name(unit_nm: "str | None") -> bool:
 def _is_in_us(lat: float, lon: float) -> bool:
     """Return True if (lat, lon) falls within the US bounding box (incl. AK, HI)."""
     return (18.0 <= lat <= 72.0) and (-180.0 <= lon <= -66.0)
+
+
+def _is_us_settlement(name: "str | None") -> bool:
+    """True for a _settlement() name ending in a US state code ("Moab, UT").
+
+    _is_in_us is a box that also covers most of Canada and Mexico; this tells them apart.
+    """
+    return bool(name) and name.rpartition(", ")[2] in _US_STATES
+
+
+def _on_restricted_land(c: dict, padus_index: "_PadusIndex | None") -> bool:
+    """True when the candidate is on a PAD-US blacklisted cell (military, tribal, closed)."""
+    return _offline_tier_name(dict(c), padus_index, None)[0] == "discard"
 
 
 def _dark_threshold(origin_bortle: int) -> int:
@@ -2547,7 +2640,8 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
       results         list[dict]  — dark clusters meeting the threshold
       light_domes     list[dict]  — bright city glows visible from the origin
       has_dark_sky    bool
-      best_available  dict | None — nearest/darkest point when threshold not met
+      best_available  dict | None — nearest/darkest raw point when threshold not met
+                      (always None for US origins, which only get drivable places)
 
     Each result/dome/best_available entry has:
       name, bortle_class, sqm, distance_miles, direction
@@ -2688,15 +2782,42 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
             )
 
         # ── Dark-sky candidates (pure numpy, no scipy required) ───────────────
-        with prof.phase("extract dark candidates"):
-            dark_candidates = _extract_dark_sky_candidates(
+        def _extract(threshold: int, **kwargs) -> list:
+            return _extract_dark_sky_candidates(
                 viirs_arr, falchi_arr,
                 _min_lat, _max_lat, _min_lon, _max_lon,
-                lat, lon, radius_miles, dark_threshold,
-                poi_index=_poi_index,
+                lat, lon, radius_miles, threshold,
                 lat_grid=_lat_grid, lon_grid=_lon_grid,
-                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr,
+                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr, **kwargs,
             )
+
+        # Results are places to drive to. In the US that means POIs only: dark enough spots
+        # first, then slightly brighter spots, then sights, then nothing. Raw pixels are for
+        # searches the US-only POI index can't serve.
+        _origin_settlement: "str | None" = None
+        _origin_named = False
+        _allow_raw = True
+        with prof.phase("extract dark candidates"):
+            dark_candidates = _extract(
+                dark_threshold, poi_index=_poi_index, raw_fallback=_poi_index is None)
+            if _poi_index is not None:
+                _padus = _load_padus_h3_index()
+
+                def _spots(candidates: list) -> list:
+                    """The spots among candidates, or [] if they are all on closed land."""
+                    spots = [c for c in candidates if c["poi_type"] in _SPOT_TYPES]
+                    return [] if all(_on_restricted_land(c, _padus) for c in spots) else spots
+
+                spots = _spots(dark_candidates)
+                if not spots:
+                    _origin_settlement, _origin_named = _settlement(lat, lon), True
+                    _allow_raw = not _is_us_settlement(_origin_settlement)
+                    if not _allow_raw and origin_bortle > _FALLBACK_POI_BORTLE:
+                        spots = _spots(_extract(_FALLBACK_POI_BORTLE, poi_index=_poi_index,
+                                                raw_fallback=False))
+                dark_candidates = spots or dark_candidates
+                if not dark_candidates and _allow_raw:
+                    dark_candidates = _extract(dark_threshold)
         _funnel["extract_raw"] = len(dark_candidates)
         _funnel["poi_first"] = bool(dark_candidates) and bool(dark_candidates[0].get("is_poi"))
 
@@ -2810,16 +2931,10 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
     best_available = None
     best_candidate = None
     with prof.phase("best-available numpy pass"):
-        if not dark_candidates and origin_bortle > 1:
+        if not dark_candidates and origin_bortle > 1 and _allow_raw:
             # Lazy: only run the second numpy pass when there are no proper dark clusters.
             # Uses a looser threshold (anything darker than origin) to find a fallback.
-            all_darker = _extract_dark_sky_candidates(
-                viirs_arr, falchi_arr,
-                _min_lat, _max_lat, _min_lon, _max_lon,
-                lat, lon, radius_miles, dark_threshold=origin_bortle - 1,
-                lat_grid=_lat_grid, lon_grid=_lon_grid,
-                land_mask=_land_mask, viirs_sqm_arr=_viirs_sqm_arr,
-            )
+            all_darker = _extract(origin_bortle - 1)
         if all_darker:
             best_candidate = sorted(
                 all_darker, key=lambda p: (p["bortle_class"], p["distance_miles"])
@@ -2830,7 +2945,8 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
     # Also exclude the county's principal city (e.g. "Los Angeles, CA" when searching
     # from Culver City), populated as a free side-effect of _nominatim_settlement().
     with prof.phase("origin settlement"):
-        _origin_settlement = _settlement(lat, lon)
+        if not _origin_named:
+            _origin_settlement = _settlement(lat, lon)
         _exclude: set[str] = set()
         if _origin_settlement and _origin_settlement != _OVER_WATER:
             _exclude.add(_origin_settlement)
@@ -2935,8 +3051,13 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
             for c in needs_drive:
                 c["drive_minutes"] = None
                 c["drive_miles"] = None
-                c["warnings"] = []
+                # No route to read a ferry leg from: the index knows which places need one.
+                c["warnings"] = ["Car ferry"] if c.get("ferry") else []
                 c["tail_miles"] = None
+
+    for c in needs_drive:
+        if c.get("gated"):
+            c["warnings"] = [*(c["warnings"] or []), "Gated road"]
 
     _funnel["results_final"] = len(dark_clusters)
     _funnel["best_available"] = best_available is not None

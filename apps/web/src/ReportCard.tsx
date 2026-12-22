@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import './report/report.css'
 import type { NightReport, NearbyResult, CalendarResult } from './types'
-import { formatTime, formatHm, tzAbbr, tzTitle, fmtRadiusDist, lpString, scoreBand, scoreLabel, tonightIso, availabilityFor, nightVerdict } from './format'
+import { formatTime, formatHm, tzAbbr, tzTitle, fmtRadiusDist, fmtWalk, lpString, scoreBand, scoreLabel, tonightIso, availabilityFor, nightVerdict } from './format'
 import { MoonPhaseSvg, InfoTip } from './shared'
 import { fetchNearby, fetchCalendar, fetchNightDateOnly, ApiRequestError } from './api'
 import OutlookTelemetryRibbon from './OutlookTelemetryRibbon'
@@ -455,10 +455,10 @@ export default function ReportCard({
             {placePrimary}
             <a
               className="place-mappin"
-              href={`https://www.google.com/maps?q=${r.lat},${r.lon}`}
+              href={`https://www.google.com/maps?q=${r.parking?.lat ?? r.lat},${r.parking?.lon ?? r.lon}`}
               target="_blank"
               rel="noopener noreferrer"
-              title="View on Google Maps"
+              title={r.parking ? 'View parking on Google Maps' : 'View on Google Maps'}
             >
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/>
@@ -470,6 +470,9 @@ export default function ReportCard({
             {/* Separator lives inside the coords span so it hides with them on phones. */}
             <span className="report-head-coords">{placeSecondary && '  ·  '}({r.lat.toFixed(4)}°, {r.lon.toFixed(4)}°)</span>
           </p>
+          {r.parking?.walk_miles != null && r.parking.walk_miles >= 0.1 && (
+            <p className="place-sub">{fmtWalk(r.parking.walk_miles, imperial)} walk from parking</p>
+          )}
           <p className="when">
             {formattedDate}  ·  {tzTitle(tz)}
           </p>

@@ -261,6 +261,9 @@ export interface NightReport {
   lat: number
   lon: number
   display_name: string
+  // Where to park, when this report is for a known place you walk to. The header map pin goes
+  // here. Absent from date-only fetches and older cached responses.
+  parking?: { lat: number; lon: number; walk_miles: number | null; gated: boolean; ferry?: boolean } | null
   tz_name: string
   events: SkyEvent[]
   sunset: string | null
@@ -350,14 +353,19 @@ export interface NearbyPlace {
   is_poi?: boolean
   poi_type?: PoiType | null
   area_name?: string | null
-  // Non-fatal routing avoidance violations (e.g. "Dirt roads") the API's best-effort
-  // Avoid preferences couldn't route around. Empty/absent when the leg was clean.
+  // Non-fatal routing notes the API's best-effort Avoid preferences couldn't route around
+  // ("Car ferry", "Dirt roads"), plus "Gated road". Empty/absent when the leg was clean.
   warnings?: string[]
   // Set when the route's actual arrival point is >1km from this place (e.g. an island
   // reachable only by boat) — the API silently snapped to the nearest road instead of
   // erroring. drive_minutes/drive_miles cover the real drivable portion; tail_miles is
   // the remaining distance that isn't drivable.
   tail_miles?: number | null
+  // Where to park, when that isn't the place itself, and the walk from there along mapped
+  // trails. drive_minutes/drive_miles and the directions link go to this spot.
+  park_lat?: number | null
+  park_lon?: number | null
+  walk_miles?: number | null
 }
 
 export interface NearbyResult {

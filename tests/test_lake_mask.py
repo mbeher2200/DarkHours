@@ -138,15 +138,15 @@ def test_shipwreck_is_not_offered_from_milwaukee():
     assert "Kate Kelly Shipwreck" not in {c["name"] for c in found}
 
 
-def test_index_keeps_shoreline_and_island_places():
+def test_index_keeps_shoreline_and_car_ferry_island_places():
     index = ds._load_poi_h3_index()
     names = {index.names[int(c)] for c in index.name_codes}
-    assert {
-        "McLaren Campground", "Goose Egg Island", "Perry's Lookout", "Lime Kiln Dock",
-        "Kewaunee Pierhead Light", "Tookers Island", "Singer Castle",
-        "Granite Island Lighthouse", "Rattlesnake Island Lighthouse",
-    } <= names
-    assert not {"Kate Kelly Shipwreck", "Stannard Rock Lighthouse"} & names
+    assert {"Goose Egg Island", "Perry's Lookout", "Kewaunee Pierhead Light",
+            "Block Island North Light"} <= names
+    assert not {"Kate Kelly Shipwreck", "Stannard Rock Lighthouse"} & names     # open water
+    # Islands no car ferry serves: kept by the lake mask, left out for want of a road.
+    assert not {"Tookers Island", "Singer Castle", "Granite Island Lighthouse",
+                "Rattlesnake Island Lighthouse"} & names
 
 
 @pytest.mark.parametrize("name,lat,lon,dropped", [

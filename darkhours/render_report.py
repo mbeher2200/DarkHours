@@ -722,6 +722,14 @@ def print_sat_passes(report: NightReport, ctx: FormatCtx) -> None:
     print()
 
 
+def _walk_note(place: dict, ctx: FormatCtx) -> str:
+    """" (0.7 mi walk)" when the parking spot is not at the place itself."""
+    walk = place.get("walk_miles") or 0
+    if walk < 0.1:
+        return ""
+    return f" ({walk:.1f} mi walk)" if ctx.units == "imperial" else f" ({walk * 1.60934:.1f} km walk)"
+
+
 def print_nearby(result: dict | None, ctx: FormatCtx) -> None:
     """Print the nearby sky conditions: darker areas and light domes."""
     radius = result["radius_miles"] if result else 60
@@ -752,6 +760,8 @@ def print_nearby(result: dict | None, ctx: FormatCtx) -> None:
             print(f"  Closest: Bortle {n['bortle_class']}"
                   f"  ·  {ctx.fmt_dist(n['distance_miles'])} {n['direction']}"
                   f"  ({n['name']})")
+        else:
+            print("  Try a wider radius.")
         print()
         return
 
@@ -773,7 +783,7 @@ def print_nearby(result: dict | None, ctx: FormatCtx) -> None:
     aligns  = ("l",    "r",      "r",   "r",         "r")
     rows    = [
         (
-            r["name"] or f"{r['lat']:.2f}°, {r['lon']:.2f}°",
+            (r["name"] or f"{r['lat']:.2f}°, {r['lon']:.2f}°") + _walk_note(r, ctx),
             str(r["bortle_class"]),
             f"{r['sqm']:.2f}" if r["sqm"] is not None else "—",
             ctx.fmt_dist(r["distance_miles"]),

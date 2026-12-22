@@ -1,6 +1,9 @@
 import type { NearbyPlace, NearbyResult } from '../types'
-import { fmtDist, fmtRadiusDist } from '../format'
+import { fmtDist, fmtRadiusDist, fmtWalk } from '../format'
 import { Navigation } from 'lucide-react'
+
+// Top of the radius slider in ReportCard.
+const MAX_RADIUS_MILES = 100
 
 // ── Nearby dark-sky results ──────────────────────────────────────────────────
 
@@ -35,7 +38,7 @@ export function NearbyResults(
   // Google Maps driving directions, origin → location (falls back to a place pin).
   const dirLink = (p: NearbyPlace) =>
     `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLon}` +
-    `&destination=${p.lat},${p.lon}&travelmode=driving`
+    `&destination=${p.park_lat ?? p.lat},${p.park_lon ?? p.lon}&travelmode=driving`
 
   const placeStr = (p: NearbyPlace) =>
     p.name ?? `${p.lat.toFixed(2)}°, ${p.lon.toFixed(2)}°`
@@ -54,10 +57,10 @@ export function NearbyResults(
     historic: 'Historic site',
   }
   // A Google Maps driving-directions link, or a "no road access" notice when routing
-  // was attempted but couldn't reach this POI (e.g. a ferry-only crossing).
+  // was attempted but found no route to this POI.
   const mapLinkNode = (p: NearbyPlace) =>
     routingActive && p.is_poi && p.drive_minutes == null ? (
-      <span className="poi-unroutable" title="No direct road access: routing avoided a ferry-only crossing">No road access</span>
+      <span className="poi-unroutable" title="No drivable route found">No road access</span>
     ) : (
       <a className="poi-maplink" href={dirLink(p)} target="_blank" rel="noopener noreferrer" aria-label="Directions" onClick={(e) => e.stopPropagation()}><Navigation size={12} strokeWidth={2} /></a>
     )
@@ -70,6 +73,9 @@ export function NearbyResults(
       {p.is_poi
         ? (p.poi_type && <span className="poi-badge">{POI_TYPE_LABEL[p.poi_type] ?? p.poi_type}</span>)
         : <span className="poi-remote">Remote</span>}
+      {p.walk_miles != null && p.walk_miles >= 0.1 && (
+        <span className="poi-badge">{fmtWalk(p.walk_miles, imperial)} walk from parking</span>
+      )}
       {p.warnings?.map((warn, idx) => (
         <span key={idx} className="poi-warning">{warn}</span>
       ))}
@@ -123,6 +129,7 @@ export function NearbyResults(
             ? `No other Bortle 1 sites within ${fmtRadiusDist(radius_miles, imperial)}.`
             : `Nothing much darker within ${fmtRadiusDist(radius_miles, imperial)}.`
           }
+          {!best_available && origin_bortle > 1 && radius_miles < MAX_RADIUS_MILES && ' Try a wider radius.'}
           {best_available && origin_bortle > 1 && (
             <> Closest darker spot: <span className={nearbyBortleClass(best_available.bortle_class)}>Bortle {best_available.bortle_class}</span>, {distOf(best_available)} {best_available.direction}{formatDriveTime(best_available.drive_minutes) ? ` · ${formatDriveTime(best_available.drive_minutes)} drive` : ''}  ({placeNode(best_available)})</>
           )}

@@ -28,7 +28,7 @@ result carries. Shoreline and island cells with their center on land are not inc
 
 | Path | Rule |
 |---|---|
-| Raw pixels ("Remote" results, `best_available`) | dropped at query time if the pixel is a mask cell |
+| Raw pixels ("Remote" results and `best_available`, outside the US) | dropped at query time if the pixel is a mask cell |
 | OSM POIs | dropped at index build time if there is no land within 1 km (`osm_poi_builder._in_open_water`) |
 | Light domes | not applied |
 | `darksky.lookup` | not applied |
