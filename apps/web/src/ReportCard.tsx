@@ -4,6 +4,7 @@ import type { NightReport, NearbyResult, CalendarResult } from './types'
 import { formatTime, formatHm, tzAbbr, tzTitle, fmtRadiusDist, fmtWalk, lpString, scoreBand, scoreLabel, tonightIso, availabilityFor, nightVerdict } from './format'
 import { MoonPhaseSvg, InfoTip } from './shared'
 import { fetchNearby, fetchCalendar, fetchNightDateOnly, ApiRequestError } from './api'
+import { track, trackForecast, trackFailure, failReason, type ForecastSource } from './analytics'
 import OutlookTelemetryRibbon from './OutlookTelemetryRibbon'
 import CalendarRangePicker, { type CalendarPickerState } from './CalendarRangePicker'
 import { fmtNightDate, fmtNightShort, MetaRow } from './report/common'
@@ -110,6 +111,7 @@ export default function ReportCard({
   const nearbyReqRef = useRef(0)
 
   async function handleFindNearby(radius: number) {
+    track('Find Nearby', { radius })
     const token = ++nearbyReqRef.current
     setRadiusOpen(false)
     setDraftRadius(radius)
@@ -216,7 +218,7 @@ export default function ReportCard({
     return () => { detailTokenRef.current++ }
   }, [report.lat, report.lon])
 
-  async function handleViewDetails(date: string) {
+  async function handleViewDetails(date: string, source: ForecastSource) {
     const token = ++detailTokenRef.current
     setDateFetch({ phase: 'fetching', date })
     const { wxUnavail, satUnavail } = availabilityFor(date)
@@ -235,9 +237,11 @@ export default function ReportCard({
         visible_targets: partial.visible_targets ?? []
       }
       onDateDetail?.(merged, date)
+      trackForecast(source, date)
       setDateFetch({ phase: 'idle' })
     } catch (err) {
       if (detailTokenRef.current !== token) return
+      trackFailure(failReason(err))
       setDateFetch({
         phase: 'error',
         date,
@@ -416,6 +420,7 @@ export default function ReportCard({
       ta.remove()
     }
     if (ok) {
+      track('Copy link')
       setCopied(true)
       setTimeout(() => setCopied(false), 1600)
     }
@@ -548,7 +553,7 @@ export default function ReportCard({
               type="button"
               className="next-good-chip"
               disabled={isFetchingDetails}
-              onClick={() => handleViewDetails(nextGoodNight.night.date)}
+              onClick={() => handleViewDetails(nextGoodNight.night.date, 'next_good_night')}
               title="Load the full report for this night"
             >
               <span className="ngc-k">
@@ -655,7 +660,7 @@ export default function ReportCard({
                 <OutlookTelemetryRibbon
                   data={calendarState.data}
                   startExpanded={manualCalendarRef.current}
-                  onViewDetails={handleViewDetails}
+                  onViewDetails={(d) => handleViewDetails(d, 'ribbon')}
                   isFetchingDetails={isFetchingDetails}
                   viewDetailsError={dateFetch.phase === 'error' ? dateFetch.message : null}
                   redMode={redMode}

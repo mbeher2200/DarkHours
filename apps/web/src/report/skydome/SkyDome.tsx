@@ -7,6 +7,7 @@ import { seeingTier, TRANSP_ABBR } from '../icons'
 import { bestWindow, wxAtTime } from '../Targets'
 import { eqToAltAz, refractionDeg } from './astro'
 import { loadCatalog } from './catalog'
+import { track } from '../../analytics'
 import { loadDsoImages, type DsoEntry, type DsoImages } from './dso'
 import { loadFigures } from './figures'
 import { cloudLayersOf, sqmFromBortle, twinkleAmp } from './model'
@@ -298,6 +299,13 @@ export function SkyDome({ summary, report }: {
   const [catState, setCatState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [mwReady, setMwReady] = useState(false)
   const [figReady, setFigReady] = useState(false)
+  // One 'Sky View' event per action per mounted view (the scrubber fires continuously).
+  const skyTrackedRef = useRef(new Set<string>())
+  const trackSky = (action: 'play' | 'scrub' | 'layer') => {
+    if (skyTrackedRef.current.has(action)) return
+    skyTrackedRef.current.add(action)
+    track('Sky View', { action })
+  }
   const [layers, setLayers] = useState<SkyLayers>(readLayers)
   const starNamesSetRef = useRef(starNamesChosen())
   const [dso, setDso] = useState<DsoImages | null>(null)
@@ -807,6 +815,7 @@ export function SkyDome({ summary, report }: {
   }, [playing, seeing, requestDraw])
 
   const togglePlay = () => {
+    if (!playing) trackSky('play')
     if (!playing && tMin != null && tMax != null && timeMs >= tMax - 60_000) setTimeMs(tMin)
     setPlaying(p => !p)
   }
@@ -1094,7 +1103,7 @@ export function SkyDome({ summary, report }: {
                 type="range"
                 min={tMin!} max={tMax!} step={300000}
                 value={Math.min(tMax!, Math.max(tMin!, timeMs))}
-                onChange={e => { setPlaying(false); setTimeMs(Number(e.target.value)) }}
+                onChange={e => { trackSky('scrub'); setPlaying(false); setTimeMs(Number(e.target.value)) }}
                 aria-label="Time of night"
               />
             </div>
@@ -1125,6 +1134,7 @@ export function SkyDome({ summary, report }: {
               className={`sky-layer-btn${layers[d.key] ? ' active' : ''}`}
               aria-pressed={layers[d.key]}
               onClick={() => {
+                trackSky('layer')
                 if (d.key === 'starNames') starNamesSetRef.current = true
                 setLayers(l => ({ ...l, [d.key]: !l[d.key] }))
               }}>
