@@ -852,6 +852,14 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
 
     summary = routes[0].get("Summary") or {}
     secs, meters = summary.get("Duration"), summary.get("Distance")   # seconds, metres
+    if secs is None and legs:
+        # A route with a ferry leg has no route Summary: add up each leg's Overview, which
+        # for a ferry includes the wait for the boat.
+        overviews = [((leg.get(f"{leg.get('Type')}LegDetails") or {}).get("Summary") or {})
+                     .get("Overview") or {} for leg in legs]
+        if all(o.get("Duration") is not None for o in overviews):
+            secs = sum(o["Duration"] for o in overviews)
+            meters = sum(o.get("Distance") or 0 for o in overviews)
     mins  = round(secs / 60) if secs is not None else None
     miles = round(meters / 1609.34) if meters is not None else None
     return mins, miles, warnings, tail_miles

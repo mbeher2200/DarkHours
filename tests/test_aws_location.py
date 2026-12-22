@@ -409,21 +409,40 @@ class TestAwsDriveTimes:
         Juneau→Hoonah) comes back with a real Duration and a structural Legs[].Type ==
         "Ferry" entry (its "ViolatedAvoidFerry" notice is nested under
         Legs[].FerryLegDetails.Notices[], so leg Type is the simpler signal). AWS uses a
-        ferry only when no land route exists, so the route is kept and flagged."""
+        ferry only when no land route exists, so the route is kept and flagged. Such a
+        route has no route Summary (confirmed live, Hatteras to Ocracoke), so the drive
+        time is the sum of each leg's Overview, the ferry's wait included."""
         import darkhours.darksky as ds
+
+        def leg(kind, secs, meters):
+            return {"Type": kind, f"{kind}LegDetails": {"Summary": {
+                "Overview": {"Duration": secs, "Distance": meters}, "TravelOnly": {"Duration": secs}}}}
+
         client = MagicMock()
         client.calculate_routes.return_value = {"Routes": [{
-            "Legs": [{"Type": "Vehicle"}, {"Type": "Ferry"}, {"Type": "Vehicle"}],
-            "Summary": {"Duration": 228 * 60, "Distance": 90 * 1000},
+            "Legs": [leg("Vehicle", 145, 2191), leg("Ferry", 2529, 8100), leg("Vehicle", 900, 15884)],
         }]}
         monkeypatch.setattr(ds, "_georoutes", lambda: client)
         clusters = [{"lat": 58.1, "lon": -135.3, "is_poi": True}]
         ds._aws_drive_times(35.2, -111.6, clusters)
-        assert clusters[0]["drive_minutes"] == 228
-        assert clusters[0]["drive_miles"] == 56
+        assert clusters[0]["drive_minutes"] == 60
+        assert clusters[0]["drive_miles"] == 16
         assert clusters[0]["warnings"] == ["Car ferry"]
         assert clusters[0]["tail_miles"] is None
         assert _mem_cache[ds._drive_cache_key(35.2, -111.6, 58.1, -135.3)] != ds._DRIVE_NO_ROUTE
+
+    def test_ferry_route_missing_a_leg_duration_is_no_route(self, monkeypatch, _mem_cache):
+        import darkhours.darksky as ds
+        client = MagicMock()
+        client.calculate_routes.return_value = {"Routes": [{
+            "Legs": [{"Type": "Vehicle", "VehicleLegDetails": {"Summary": {"Overview": {"Duration": 145}}}},
+                     {"Type": "Ferry", "FerryLegDetails": {}}],
+        }]}
+        monkeypatch.setattr(ds, "_georoutes", lambda: client)
+        clusters = [{"lat": 58.1, "lon": -135.3, "is_poi": True}]
+        ds._aws_drive_times(35.2, -111.6, clusters)
+        assert clusters[0]["drive_minutes"] is None
+        assert _mem_cache[ds._drive_cache_key(35.2, -111.6, 58.1, -135.3)] == ds._DRIVE_NO_ROUTE
 
     def test_dirt_road_violation_surfaces_as_warning(self, monkeypatch, _mem_cache):
         """A non-fatal avoidance violation (unpaved road), reported via
