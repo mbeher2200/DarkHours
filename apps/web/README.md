@@ -133,8 +133,9 @@ redefining any dark token.
 
 Plausible (`public/analytics-init.js` + `src/analytics.ts`). Event names must match goals in the
 Plausible dashboard; custom properties need a plan that includes them. Properties are coarse
-buckets only: no place names, coordinates or search text. URLs sent to Plausible keep only
-`utm_*`, `ref` and `source` query parameters.
+buckets only: no place names, coordinates or search text. Page URLs sent to Plausible keep only
+`utm_*`, `ref` and `source` query parameters. Outbound-link and file-download `url` props
+(site-settings events) are reduced to origin + path, minus segments holding a coordinate or `@`.
 
 | Event | Properties | Fired from |
 |---|---|---|
