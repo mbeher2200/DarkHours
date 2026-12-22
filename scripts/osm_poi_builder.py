@@ -292,8 +292,9 @@ def _area_center(area) -> "tuple[float, float] | None":
 def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) -> dict:
     """Write the columnar .npz. Inputs are parallel sequences (one entry per cell):
     `cells` uint64-able, `lats`/`lons` floats, `names` strings, `poi_types` uint8 codes.
-    `stops` is one (lat, lon, walk_miles, gated) per entry from poi_access; lat and lon are None
-    (or NaN) when you can drive to the POI itself. Omitted entirely when None.
+    `stops` is one (lat, lon, walk_miles, gated, ferry) per entry from poi_access; lat and lon
+    are None (or NaN) when you can drive to the POI itself; ferry may be left off (False).
+    Omitted entirely when None.
     Sorts ascending by cell (the reader binary-search-guards) and dictionary-encodes names
     (mirrors scripts/convert_padus_parquet_to_npz.encode_padus_npz). Returns a stats dict.
     """
@@ -304,10 +305,10 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) ->
     names = ["" if n is None else str(n) for n in names]
     extra = {}
     if stops is not None:
-        table = np.array(stops, dtype=np.float32).reshape(-1, 4)    # None → NaN
-        table[:, 2] = np.round(table[:, 2], 2)
+        table = np.array([(*s, 0)[:5] for s in stops], dtype=np.float32).reshape(-1, 5)
+        table[:, 2] = np.round(table[:, 2], 2)                      # None → NaN above
         extra = {"stop_lats": table[:, 0], "stop_lons": table[:, 1], "walk_miles": table[:, 2],
-                 "gated": table[:, 3] == 1}
+                 "gated": table[:, 3] == 1, "ferry": table[:, 4] == 1}
 
     # Sort all columns ascending by cell so the runtime loader can np.searchsorted.
     if cells.size and not bool(np.all(cells[:-1] <= cells[1:])):
@@ -333,14 +334,18 @@ def encode_poi_npz(out_path, cells, lats, lons, names, poi_types, stops=None) ->
 
 
 def read_poi_npz(path) -> dict:
-    """Columns of an index file, with `names` decoded and `stops` as an (n, 4) array or None."""
+    """Columns of an index file, with `names` decoded and `stops` as an (n, 5) array or None:
+    stop lat, stop lon, walk miles, gated, ferry."""
     with np.load(path) as npz:
         col = {k: npz[k] for k in npz.files}
     uniq = col["names_blob"].tobytes().decode("utf-8").split("\x00")
     col["names"] = [uniq[c] for c in col["name_codes"]]
-    col["stops"] = (
-        np.column_stack([col[k] for k in ("stop_lats", "stop_lons", "walk_miles", "gated")])
-        if "stop_lats" in col else None)
+    if "stop_lats" in col:
+        col.setdefault("ferry", np.zeros(col["stop_lats"].size, dtype=bool))
+        col["stops"] = np.column_stack(
+            [col[k] for k in ("stop_lats", "stop_lons", "walk_miles", "gated", "ferry")])
+    else:
+        col["stops"] = None
     return col
 
 
@@ -442,7 +447,8 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     if osmium is None:
         sys.exit("osmium (pyosmium) is required to build the index — "
                  "pip install -r requirements-build.txt")
-    small_path = os.path.join("Temp", "osm_pois_filtered.osm.pbf")
+    # One intermediate per output, so two states can build at the same time.
+    small_path = os.path.join("Temp", f"{Path(out_file).stem}_filtered.osm.pbf")
     os.makedirs("Temp", exist_ok=True)
     print(f"Pass 1: filtering POIs from {pbf_path} → {small_path} …", flush=True)
     n_written = _filter_to_small_pbf(pbf_path, small_path)
@@ -509,7 +515,7 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
     # cell → (priority, lat, lon, name, type_code, stop). One POI per H3 cell: best type wins
     # among those you can reach, so an unreachable POI never hides a reachable one.
     best: dict[int, tuple] = {}
-    n_walk = n_gated = n_unreachable = 0
+    n_walk = n_gated = n_ferry = n_unreachable = 0
     for rank, lat, lon, name, code, rings in kept:
         ptype = POI_TYPE_LABELS[code]
         if ptype == "parking":
@@ -520,19 +526,21 @@ def build_index(pbf_path: str, out_file: str = OUT_FILE) -> None:
         if stop is None:
             n_unreachable += 1
             continue
+        stop = (*stop, access.by_ferry(*stop[:2]))
         # An area's middle is usually trees, and a campground pin is often no better. Put the
         # place where you would park. A mapped viewpoint or tower keeps its exact position.
         if stop[2] <= poi_access.DRIVE_UP_MILES and (
                 rings or ptype in ("camp_site", "caravan_site")):
             lat, lon = stop[:2]
-            stop = (None, None, 0.0, stop[3])
+            stop = (None, None, 0.0, *stop[3:])
         n_walk += stop[2] > poi_access.DRIVE_UP_MILES
         n_gated += stop[3]
+        n_ferry += stop[4]
         cell = h3.str_to_int(h3.latlng_to_cell(lat, lon, RESOLUTION))
         if cell not in best or rank < best[cell][0]:
             best[cell] = (rank, lat, lon, name, code, stop)
     print(f"  {len(kept) - n_unreachable - n_walk:,} drive-up, {n_walk:,} a short walk, "
-          f"{n_gated:,} of them behind a gate; "
+          f"{n_gated:,} of them behind a gate, {n_ferry:,} reached by car ferry; "
           f"{n_unreachable:,} dropped (no public road or lot in reach)")
 
     try:

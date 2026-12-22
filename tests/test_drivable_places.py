@@ -37,13 +37,14 @@ def _read_window(dataset, min_lat, max_lat, min_lon, max_lon, out_shape=None):
     return sky
 
 
-def _poi_index(*pois):
-    """pois: (lat, lon, name, type)"""
+def _poi_index(*pois, stops=None):
+    """pois: (lat, lon, name, type). stops: one (lat, lon, walk, gated, ferry) row per POI."""
     return ds._PoiIndex(
         np.arange(len(pois), dtype=np.uint64),
         np.array([p[0] for p in pois], np.float32), np.array([p[1] for p in pois], np.float32),
         np.arange(len(pois), dtype=np.uint32), [p[2] for p in pois],
-        np.array([ds._POI_TYPE_LABELS.index(p[3]) for p in pois], np.uint8))
+        np.array([ds._POI_TYPE_LABELS.index(p[3]) for p in pois], np.uint8),
+        None if stops is None else np.array(stops, np.float32))
 
 
 @pytest.fixture
@@ -60,7 +61,7 @@ def search(monkeypatch):
     monkeypatch.setattr(ds, "_overpass_natural_areas_in_radius", lambda lat, lon, r: [])
     ds._bortle_mem_cache.clear()
 
-    def run(*pois, origin_name="Springfield, IL", origin_bortle=9, restricted=()):
+    def run(*pois, origin_name="Springfield, IL", origin_bortle=9, restricted=(), stops=None):
         def settlement(lat, lon):
             return origin_name if (lat, lon) == ORIGIN else f"Town {lat:.2f},{lon:.2f}"
 
@@ -71,7 +72,7 @@ def search(monkeypatch):
         monkeypatch.setattr(ds, "_settlement", settlement)
         monkeypatch.setattr(ds, "lookup",
                             lambda lat, lon: {"bortle_class": origin_bortle, "sqm": 17.0})
-        monkeypatch.setattr(ds, "_load_poi_h3_index", lambda: _poi_index(*pois))
+        monkeypatch.setattr(ds, "_load_poi_h3_index", lambda: _poi_index(*pois, stops=stops))
         monkeypatch.setattr(ds, "_load_padus_h3_index", lambda: object())
         monkeypatch.setattr(ds, "_padus_h3_lookup", padus)
         return ds.find_nearby(*ORIGIN, RADIUS)
@@ -116,6 +117,13 @@ def test_dark_poi_wins_and_bortle_4_is_not_added(search):
     result = search(DARK_CAMP, OVERLOOK)
     assert _names(result) == ["Dark Camp"]
     assert result["has_dark_sky"] is True
+
+
+@pytest.mark.parametrize("gated,ferry,warnings", [
+    (0, 1, ["Car ferry"]), (1, 1, ["Car ferry", "Gated road"]), (0, 0, [])])
+def test_a_place_reached_by_car_ferry_says_so(search, gated, ferry, warnings):
+    result = search(DARK_CAMP, stops=[(math.nan, math.nan, 0.0, gated, ferry)])
+    assert result["results"][0]["warnings"] == warnings
 
 
 def test_bortle_4_poi_is_offered_instead_of_the_raw_pixel(search):

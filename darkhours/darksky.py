@@ -816,9 +816,11 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     surfaced as tail_miles rather than collapsing the whole route to "no route" — the
     drivable portion up to that point is still real and worth showing.
 
-    Returns (None, None, [], None) for a route that's absent, ferry-only, or on any API
-    error — the caller decides whether an exception here should be cached (it re-raises
-    those).
+    A ferry leg is one AWS could not avoid (Avoid=Ferries prefers any land route), so the
+    route is kept with a "Car ferry" warning: the place is on an island a car ferry serves.
+
+    Returns (None, None, [], None) for a route that's absent, or on any API error — the
+    caller decides whether an exception here should be cached (it re-raises those).
     """
     resp = client.calculate_routes(
         Origin=[origin_lon, origin_lat],
@@ -830,15 +832,13 @@ def _aws_route_one(client, origin_lat: float, origin_lon: float,
     if not routes:
         return None, None, [], None
     legs = routes[0].get("Legs", [])
-    # A ferry-only "road" isn't actually driveable — treat like no route at all, even
-    # though GeoRoutes still reports a plausible-looking Duration/Distance for it.
-    if any(leg.get("Type") == "Ferry" for leg in legs):
-        return None, None, [], None
     warnings = []
+    if any(leg.get("Type") == "Ferry" for leg in legs):
+        warnings.append("Car ferry")
     for leg in legs:
         codes = [n.get("Code") for n in (leg.get("VehicleLegDetails") or {}).get("Notices", [])]
         if "ViolatedAvoidDirtRoad" in codes:
-            warnings = ["Dirt roads"]
+            warnings.append("Dirt roads")
             break
 
     tail_miles = None
@@ -879,12 +879,11 @@ def _aws_drive_times(origin_lat: float, origin_lon: float, clusters: list) -> No
     cached ETAs consistent regardless of when they were computed.
 
     Annotates drive_minutes (int | None), drive_miles (road distance, int | None),
-    warnings (list[str]): non-fatal avoidance violations (currently just dirt roads), and
+    warnings (list[str]): non-fatal avoidance violations (a car ferry, dirt roads), and
     tail_miles (float | None): set when the route's actual arrival point is more than
     _TAIL_GAP_MILES from where we asked to drive (e.g. an island with no road) — the
     drive_minutes/drive_miles up to that point are still real, but the last tail_miles
-    isn't drivable. A ferry-only route is treated the same as "no route"
-    (drive_minutes=drive_miles=None) since it isn't actually driveable.
+    isn't drivable. A route that needs a car ferry keeps its drive time, with a warning.
 
     Routes ONLY is_poi candidates: raw backcountry fallbacks have no established road
     access, so routing them wastes the API on an unreachable point. They get
@@ -2098,9 +2097,12 @@ def _load_poi_h3_index() -> "_PoiIndex | None":
             name_codes = npz["name_codes"].astype(np.uint32, copy=False)
             poi_types  = npz["poi_types"].astype(np.uint8, copy=False)
             names_blob = npz["names_blob"].tobytes()
-            stops = (np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"],
-                                      npz["gated"]])
-                     if "stop_lats" in npz.files else None)
+            stops = None
+            if "stop_lats" in npz.files:
+                ferry = (npz["ferry"] if "ferry" in npz.files
+                         else np.zeros(npz["stop_lats"].size, dtype=bool))
+                stops = np.column_stack([npz["stop_lats"], npz["stop_lons"], npz["walk_miles"],
+                                         npz["gated"], ferry])
         names = names_blob.decode("utf-8").split("\x00") if names_blob else []
         _poi_h3_cache = _PoiIndex(cells, lats, lons, name_codes, names, poi_types, stops)
         log.debug("OSM POI index loaded: %d POIs (numpy .npz).", cells.size)
@@ -2190,12 +2192,13 @@ def _extract_poi_candidates(
 
 
 def _parking_fields(poi_index: "_PoiIndex", i: int) -> dict:
-    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown,
-    and gated, True when the road in has a gate."""
-    lat, lon, walk, gated = ((None, None, None, None) if poi_index.stops is None
-                             else (None if v != v else float(v) for v in poi_index.stops[i]))
+    """Where to park for POI row i: park_lat, park_lon and walk_miles, each None if unknown;
+    gated, True when the road in has a gate; ferry, True when the only road in is by car ferry."""
+    lat, lon, walk, gated, ferry = ((None,) * 5 if poi_index.stops is None
+                                    else (None if v != v else float(v) for v in poi_index.stops[i]))
     return {"park_lat": lat, "park_lon": lon,
-            "walk_miles": None if walk is None else round(walk, 2), "gated": bool(gated)}
+            "walk_miles": None if walk is None else round(walk, 2), "gated": bool(gated),
+            "ferry": bool(ferry)}
 
 
 def _poi_h3_lookup(
@@ -2220,7 +2223,7 @@ def _poi_h3_lookup(
 
 
 def _poi_parking(lat: float, lon: float) -> "dict | None":
-    """Where to park for the POI at exactly this spot: lat, lon, walk_miles and gated.
+    """Where to park for the POI at exactly this spot: lat, lon, walk_miles, gated and ferry.
 
     None when no POI is there, or when you can drive to it. Unlike the name lookup, which
     covers the whole H3 cell, this needs the POI itself to be within ~80 m.
@@ -2241,7 +2244,7 @@ def _poi_parking(lat: float, lon: float) -> "dict | None":
     if spot["park_lat"] is None:
         return None
     return {"lat": spot["park_lat"], "lon": spot["park_lon"],
-            "walk_miles": spot["walk_miles"], "gated": spot["gated"]}
+            "walk_miles": spot["walk_miles"], "gated": spot["gated"], "ferry": spot["ferry"]}
 
 
 def _poi_reverse_name(lat: float, lon: float) -> "str | None":
@@ -3048,7 +3051,8 @@ def find_nearby(lat: float, lon: float, radius_miles:int) -> dict | None:
             for c in needs_drive:
                 c["drive_minutes"] = None
                 c["drive_miles"] = None
-                c["warnings"] = []
+                # No route to read a ferry leg from: the index knows which places need one.
+                c["warnings"] = ["Car ferry"] if c.get("ferry") else []
                 c["tail_miles"] = None
 
     for c in needs_drive:

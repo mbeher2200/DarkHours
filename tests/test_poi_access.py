@@ -346,6 +346,72 @@ def test_lot_in_a_gated_neighborhood_is_left_out(tmp_path, monkeypatch, streets,
         assert stop[3] is True
 
 
+@pytest.mark.parametrize("tags,expected", [
+    ({"route": "ferry", "motor_vehicle": "yes"}, True),
+    ({"route": "ferry", "motorcar": "yes"}, True),
+    ({"route": "ferry", "motor_vehicle": "no"}, False),
+    ({"route": "ferry", "motor_vehicle": "no", "motorcar": "yes"}, False),
+    ({"route": "ferry"}, False),
+    ({"highway": "primary", "motor_vehicle": "yes"}, False),
+])
+def test_is_car_ferry(tags, expected):
+    assert access.is_car_ferry(tags) is expected
+
+
+def test_a_place_on_a_ferry_island_is_marked():
+    island, mainland = _line((0, -0.2), (0, 0.2)), _line((3, -1), (3, 1))
+    m = access.AccessMap([], [island, mainland], [], ferry_roads=[island])
+    assert m.by_ferry(*_at(0.01, 0)) is True
+    assert m.by_ferry(*_at(3.01, 0)) is False
+    assert access.AccessMap([], [island], []).by_ferry(*_at(0.01, 0)) is False
+
+
+def test_a_ferry_docks_at_every_road_near_its_end():
+    end = _at(0, 0)
+    ferries = [([1, 2], [(2, *end)])]
+    near, nearer, far = _at(0.08, 0), _at(0.02, 0), _at(0.2, 0)
+    docked = access._dock(ferries, [(10, *near), (11, *nearer), (12, *far)])
+    assert docked == [[1, 2, 10, 11]]
+    assert access._dock(ferries, []) == [[1, 2]]
+
+
+def _ferry_file(path, ferry_tags):
+    """Six public roads on the mainland, a ferry from their end to a dock just off an island
+    road, and a lot at the island road's far end."""
+    nodes = [(k + 1, 0.0, -0.3 * k) for k in range(7)]
+    nodes += [(20, 0.0, -3.0), (21, 0.0, -3.3), (30, 0.02, -3.0), (31, 0.0, -2.0)]
+    xml = ['<?xml version="1.0"?><osm version="0.6">']
+    for ref, north, east in nodes:
+        lat, lon = _at(north, east)
+        xml.append(f'<node id="{ref}" version="1" lat="{lat:.7f}" lon="{lon:.7f}"/>')
+    lot = _at(0.02, -3.3)
+    xml.append(f'<node id="99" version="1" lat="{lot[0]:.7f}" lon="{lot[1]:.7f}">'
+               '<tag k="amenity" v="parking"/></node>')
+    ways = [((k + 1, k + 2), {"highway": "tertiary"}) for k in range(6)]
+    ways += [((20, 21), {"highway": "tertiary"}), ((7, 31, 30), {"route": "ferry", **ferry_tags})]
+    for k, (refs, tags) in enumerate(ways):
+        nd = "".join(f'<nd ref="{r}"/>' for r in refs)
+        tg = "".join(f'<tag k="{a}" v="{b}"/>' for a, b in tags.items())
+        xml.append(f'<way id="{k + 1}" version="1">{nd}{tg}</way>')
+    path.write_text("".join(xml) + "</osm>")
+    return str(path), lot
+
+
+@pytest.mark.parametrize("ferry_tags,kept", [({"motor_vehicle": "yes"}, True),
+                                             ({"motor_vehicle": "no"}, False)])
+def test_a_car_ferry_joins_an_island_to_the_mainland(tmp_path, monkeypatch, ferry_tags, kept):
+    pytest.importorskip("osmium")
+    pytest.importorskip("scipy")
+    monkeypatch.setattr(access, "MIN_NETWORK_WAYS", 6)     # the mainland has 6 ways
+    pbf, lot = _ferry_file(tmp_path / "f.osm", ferry_tags)
+    m = access.load_access_map(pbf, [lot, _at(0.01, -0.3)])
+    stop = m.stop_for(*lot)
+    assert (stop is not None) is kept
+    if kept:
+        assert m.by_ferry(*stop[:2]) is True
+        assert m.by_ferry(*_at(0.01, -0.3)) is False
+
+
 def test_roads_on_a_cut_off_island_do_not_count(monkeypatch):
     pytest.importorskip("scipy")
     monkeypatch.setattr(access, "MIN_NETWORK_WAYS", 3)
@@ -388,7 +454,32 @@ def test_parking_survives_the_round_trip(index):
     assert by_name["Lookout"]["park_lat"] == pytest.approx(34.2451, abs=1e-4)
     assert by_name["Lookout"]["gated"] is False
     assert by_name["Roadside Camp"] == {
-        "park_lat": None, "park_lon": None, "walk_miles": 0.0, "gated": True}
+        "park_lat": None, "park_lon": None, "walk_miles": 0.0, "gated": True, "ferry": False}
+
+
+def test_ferry_flag_survives_the_round_trip(tmp_path, monkeypatch):
+    island = (_cell(41.2, -71.6), 41.2, -71.6, "Island Light", "lighthouse",
+              (41.201, -71.601, 0.05, False, True))
+    monkeypatch.setattr(ds, "_poi_h3_cache", None)
+    monkeypatch.setenv("PYNIGHTSKY_POI_H3_PATH", str(_write(tmp_path / "poi.npz", [island, SEATS])))
+    index = ds._load_poi_h3_index()
+    flags = {index.names[int(index.name_codes[i])]: ds._parking_fields(index, i)["ferry"]
+             for i in range(2)}
+    assert flags == {"Island Light": True, "Lookout": False}
+
+
+def test_index_without_a_ferry_column_still_loads(tmp_path, monkeypatch):
+    path = tmp_path / "v1.npz"
+    np.savez(path, cells=np.array([1], np.uint64), lats=np.array([34.0], np.float32),
+             lons=np.array([-84.0], np.float32), name_codes=np.array([0], np.uint32),
+             names_blob=np.frombuffer(b"Old", np.uint8), poi_types=np.array([1], np.uint8),
+             stop_lats=np.array([34.01], np.float32), stop_lons=np.array([-84.01], np.float32),
+             walk_miles=np.array([0.2], np.float32), gated=np.array([True]))
+    assert builder.read_poi_npz(path)["stops"].tolist()[0][3:] == [1.0, 0.0]
+    monkeypatch.setattr(ds, "_poi_h3_cache", None)
+    monkeypatch.setenv("PYNIGHTSKY_POI_H3_PATH", str(path))
+    spot = ds._parking_fields(ds._load_poi_h3_index(), 0)
+    assert (spot["gated"], spot["ferry"]) == (True, False)
 
 
 def test_report_finds_the_parking_for_a_place_you_walk_to(index):
@@ -408,7 +499,7 @@ def test_index_without_parking_data_still_loads(tmp_path, monkeypatch):
     index = ds._load_poi_h3_index()
     assert index.stops is None
     assert ds._parking_fields(index, 0) == {
-        "park_lat": None, "park_lon": None, "walk_miles": None, "gated": False}
+        "park_lat": None, "park_lon": None, "walk_miles": None, "gated": False, "ferry": False}
 
 
 def test_merge_keeps_the_better_type_and_its_parking(tmp_path):
@@ -419,7 +510,8 @@ def test_merge_keeps_the_better_type_and_its_parking(tmp_path):
     assert builder.merge_indexes([a, b], out) == 2
     col = builder.read_poi_npz(out)
     assert sorted(col["names"]) == ["Lookout", "Roadside Camp"]
-    assert col["stops"][col["names"].index("Lookout")] == pytest.approx([34.2451, -84.1387, 0.71, 0], abs=1e-4)
+    assert col["stops"][col["names"].index("Lookout")] == pytest.approx(
+        [34.2451, -84.1387, 0.71, 0, 0], abs=1e-4)
 
 
 # ── Results ──────────────────────────────────────────────────────────────────

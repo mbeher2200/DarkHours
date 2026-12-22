@@ -394,8 +394,7 @@ class TestAwsDriveTimes:
         assert _mem_cache == {}  # transient failure must not poison the cache
 
     def test_no_route_at_all_is_cached_as_no_route(self, monkeypatch, _mem_cache):
-        """An empty Routes list (genuinely no path) collapses to the same sentinel as a
-        ferry-only route — both are "not driveable", just for different reasons."""
+        """An empty Routes list (genuinely no path) is cached as the no-route sentinel."""
         import darkhours.darksky as ds
         client = MagicMock()
         client.calculate_routes.return_value = {"Routes": []}
@@ -405,15 +404,12 @@ class TestAwsDriveTimes:
         assert clusters[0]["drive_minutes"] is None
         assert _mem_cache[ds._drive_cache_key(35.2, -111.6, 35.41, -111.46)] == ds._DRIVE_NO_ROUTE
 
-    def test_ferry_leg_treated_as_unroutable(self, monkeypatch, _mem_cache):
-        """A best-effort Avoid=Ferries route that still has to cross a Ro-Ro ferry (e.g.
+    def test_ferry_leg_keeps_the_route_with_a_warning(self, monkeypatch, _mem_cache):
+        """A best-effort Avoid=Ferries route that still has to cross a car ferry (e.g.
         Juneau→Hoonah) comes back with a real Duration and a structural Legs[].Type ==
-        "Ferry" entry — confirmed live against AWS this leg also carries a real
-        "ViolatedAvoidFerry" notice, but nested under Legs[].FerryLegDetails.Notices[],
-        not the VehicleLegDetails shape checked elsewhere, so leg Type is the simpler
-        signal to key off. Either way it's not an actual drivable route, so it must
-        collapse to the same "no route" state as an outright routing failure, not
-        silently report the deceptive ETA."""
+        "Ferry" entry (its "ViolatedAvoidFerry" notice is nested under
+        Legs[].FerryLegDetails.Notices[], so leg Type is the simpler signal). AWS uses a
+        ferry only when no land route exists, so the route is kept and flagged."""
         import darkhours.darksky as ds
         client = MagicMock()
         client.calculate_routes.return_value = {"Routes": [{
@@ -423,11 +419,11 @@ class TestAwsDriveTimes:
         monkeypatch.setattr(ds, "_georoutes", lambda: client)
         clusters = [{"lat": 58.1, "lon": -135.3, "is_poi": True}]
         ds._aws_drive_times(35.2, -111.6, clusters)
-        assert clusters[0]["drive_minutes"] is None
-        assert clusters[0]["drive_miles"] is None
-        assert clusters[0]["warnings"] == []
+        assert clusters[0]["drive_minutes"] == 228
+        assert clusters[0]["drive_miles"] == 56
+        assert clusters[0]["warnings"] == ["Car ferry"]
         assert clusters[0]["tail_miles"] is None
-        assert _mem_cache[ds._drive_cache_key(35.2, -111.6, 58.1, -135.3)] == ds._DRIVE_NO_ROUTE
+        assert _mem_cache[ds._drive_cache_key(35.2, -111.6, 58.1, -135.3)] != ds._DRIVE_NO_ROUTE
 
     def test_dirt_road_violation_surfaces_as_warning(self, monkeypatch, _mem_cache):
         """A non-fatal avoidance violation (unpaved road), reported via

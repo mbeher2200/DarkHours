@@ -57,10 +57,10 @@ export function NearbyResults(
     historic: 'Historic site',
   }
   // A Google Maps driving-directions link, or a "no road access" notice when routing
-  // was attempted but couldn't reach this POI (e.g. a ferry-only crossing).
+  // was attempted but found no route to this POI.
   const mapLinkNode = (p: NearbyPlace) =>
     routingActive && p.is_poi && p.drive_minutes == null ? (
-      <span className="poi-unroutable" title="No direct road access: routing avoided a ferry-only crossing">No road access</span>
+      <span className="poi-unroutable" title="No drivable route found">No road access</span>
     ) : (
       <a className="poi-maplink" href={dirLink(p)} target="_blank" rel="noopener noreferrer" aria-label="Directions" onClick={(e) => e.stopPropagation()}><Navigation size={12} strokeWidth={2} /></a>
     )

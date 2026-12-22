@@ -8,7 +8,7 @@ pixel.
 
 - **Source of truth:** OpenStreetMap (Geofabrik per-state `.osm.pbf` extracts).
 - **Artifact:** `cache/osm_pois.npz` — **committed** (a `.gitignore` exception; staged
-  into the worker and API Lambda zips). ~0.7 MB, ~39k POIs.
+  into the worker and API Lambda zips). ~0.7 MB, ~31k POIs.
 - **Builder:** `scripts/osm_poi_builder.py` (offline; needs `requirements-build.txt`).
 - **Parking:** `scripts/poi_access.py` (build time) finds where to park for each POI.
 - **Refresh:** `scripts/update_pois.sh` (per state: download → build → delete; then merge).
@@ -126,11 +126,20 @@ A place whose only parking is behind a gate is stored as gated, and results show
   tagged open. A bollard or block always does.
 - Gated neighborhood: roads behind a gate with 4 or more differently named `highway=residential`
   streets (`NEIGHBORHOOD_STREETS`) count as private, whatever the gate's tags.
-- Roads and lots on a network of fewer than 300 connected ways do not count (ferry-only islands, gated bases).
+- Roads and lots on a network of fewer than 300 connected ways do not count (boat-only islands, gated bases).
+- Car ferry: a `route=ferry` way tagged `motor_vehicle=yes` or `motorcar=yes` (and not
+  `motor_vehicle=no`) links the roads at its ends. Each end links to every road node within
+  0.1 mi (`FERRY_DOCK_MILES`). A ferry is never a stop. Stops whose roads join the rest only
+  by a car ferry get `ferry`.
 - The access test runs before the one-POI-per-cell dedup.
 
 `_aws_drive_times` and the web directions link go to the lot when there is one. Results carry
-`park_lat`, `park_lon`, `walk_miles` and `gated`.
+`park_lat`, `park_lon`, `walk_miles`, `gated` and `ferry`.
+
+| Warning | When |
+|---|---|
+| `Gated road` | `gated` |
+| `Car ferry` | the AWS route has a `Ferry` leg (`Avoid.Ferries` is set, so only when no land route exists); with no routing, `ferry` |
 `/night` returns the same as `parking` when its coordinate is a place you walk to
 (`_poi_parking`), and the report's map pin goes there.
 
@@ -147,6 +156,7 @@ A place whose only parking is behind a gate is stored as gated, and results show
 | `stop_lats`, `stop_lons` | float32 | where to park; NaN = drive to the POI itself |
 | `walk_miles` | float32 | walk from the parking spot, 2 decimals |
 | `gated` | bool | the road in has a gate |
+| `ferry` | bool | the only road in is by car ferry; absent in older files (read as false) |
 
 > **Why store coordinates** (unlike PAD-US, which is cell→name only): the POI *is* the
 > routing destination, so we keep its real lat/lon. A res-7 cell center can be ~3 km off

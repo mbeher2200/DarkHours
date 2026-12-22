@@ -10,6 +10,7 @@ For every place the answer is a real spot on the ground, a lot or a point on a r
 A real parking lot is preferred to a few roadside spaces, and an open road to a gated one.
 Places whose only parking is behind a gate are kept and marked, since the map rarely says when
 a gate is shut. A gate into a neighborhood (NEIGHBORHOOD_STREETS) counts as private.
+A car ferry joins an island's roads to the mainland; places reached only that way are marked.
 
 Build time only. Needs numpy, scipy and osmium (requirements-build.txt).
 """
@@ -44,6 +45,9 @@ MIN_NETWORK_WAYS = 300
 # Behind a gate, this many differently named residential streets is a gated neighborhood, even
 # when its gate is not tagged private. In Georgia no park behind a gate has more than two.
 NEIGHBORHOOD_STREETS = 4
+# A car ferry's end is docked at every road this close. Mapped docks are within 0.03 mi of a
+# road, and the nearest one is often a lot aisle or a terminal lane cut off from the street.
+FERRY_DOCK_MILES = 0.1
 
 _CLOSED = frozenset({"private", "no", "customers", "permit", "residents", "employees",
                      "delivery", "military", "agricultural", "forestry", "emergency"})
@@ -124,6 +128,13 @@ def is_drivable(tags) -> bool:
                 or (bool(name) and tags.get("access") != "customers"
                     and "trail" not in name.lower() and tags.get("surface") not in _BARE_GROUND))
     return True
+
+
+def is_car_ferry(tags) -> bool:
+    """A ferry route that carries cars. `motor_vehicle=no` wins over a stray `motorcar=yes`."""
+    if tags.get("route") != "ferry" or tags.get("motor_vehicle") in _CLOSED_ROAD:
+        return False
+    return tags.get("motor_vehicle") in _OPEN or tags.get("motorcar") in _OPEN
 
 
 def is_private_road(tags) -> bool:
@@ -217,11 +228,13 @@ def _inside(lat: float, lon: float, rings) -> bool:
 class AccessMap:
     """Public lots, drivable roads and walkable ways near a set of places."""
 
-    def __init__(self, lots, roads, walks, gated_roads=(), sizes=None, closed_roads=(), aisles=()):
+    def __init__(self, lots, roads, walks, gated_roads=(), sizes=None, closed_roads=(), aisles=(),
+                 ferry_roads=()):
         """lots: (n, 2) lat/lon. The rest are lists of (n, 2) lat/lon polylines.
         `gated_roads` can only be reached through a gate. `sizes`: m² per lot, see
         lot_size. `closed_roads` are private, or cut off from the public network.
-        `aisles` are the service roads among `roads` and `gated_roads`."""
+        `aisles` are the service roads among `roads` and `gated_roads`. `ferry_roads` are the
+        ones among them that join the rest only by a car ferry."""
         self.lots = np.asarray(lots, dtype=np.float64).reshape(-1, 2)
         self.sizes = (np.full(len(self.lots), float(MINOR_LOT_M2)) if sizes is None
                       else np.asarray(sizes, dtype=np.float64))
@@ -229,6 +242,7 @@ class AccessMap:
         self._open, self._gated = _Segments(roads), _Segments(gated_roads)
         self._closed = _Segments(closed_roads)
         self._aisles = _Segments(aisles)
+        self._ferry = _Segments(ferry_roads)
         if len(self.lots):
             self.lots = np.array([self._on_aisle(*p, m2) for p, m2 in zip(self.lots, self.sizes)])
         self._walks = [w for w in walks if len(w) > 1]
@@ -244,6 +258,12 @@ class AccessMap:
     def behind_gate(self, lat: float, lon: float) -> bool:
         """True when the nearest road to this point is a gated one."""
         return self._gated.miles(lat, lon) < self._open.miles(lat, lon)
+
+    def by_ferry(self, lat: float, lon: float) -> bool:
+        """True when the nearest road to this point joins the rest only by a car ferry."""
+        ferry = self._ferry.miles(lat, lon)
+        return ferry < math.inf and ferry <= min(self._open.miles(lat, lon),
+                                                 self._gated.miles(lat, lon))
 
     def lot_stop(self, lat: float, lon: float, outline=()) -> "tuple | None":
         """The answer for a place that is itself a parking lot. None if it is on a private or
@@ -434,6 +454,35 @@ def _split(refs, line, barriers) -> list:
     return [p for p in parts if p[0]]
 
 
+def _car_ferries(pbf_path: str) -> list:
+    """Each car ferry route in the file: (node refs, [(ref, lat, lon) of its two ends])."""
+    import osmium
+    routes = [[n.ref for n in o.nodes] for o in osmium.FileProcessor(pbf_path, osmium.osm.WAY)
+              .with_filter(osmium.filter.KeyFilter("route")) if is_car_ferry(o.tags)]
+    ends = {r for refs in routes for r in (refs[0], refs[-1])}
+    if not ends:
+        return []
+    where = {o.id: (o.lat, o.lon) for o in osmium.FileProcessor(pbf_path, osmium.osm.NODE)
+             .with_filter(osmium.filter.IdFilter(ends))}
+    return [(refs, [(r, *where[r]) for r in {refs[0], refs[-1]} if r in where]) for refs in routes]
+
+
+def _dock(ferries, dock_nodes) -> list:
+    """The node refs of each car ferry, plus every road node within FERRY_DOCK_MILES of its
+    ends. `dock_nodes`: (ref, lat, lon) of road nodes near ferry ends."""
+    if not dock_nodes:
+        return [refs for refs, _ends in ferries]
+    ref, lat, lon = (np.array(c) for c in zip(*dock_nodes))
+    docked = []
+    for refs, ends in ferries:
+        near = set()
+        for _r, la, lo in ends:
+            miles = np.hypot((lat - la) * _LAT_MILES, (lon - lo) * _lon_miles(la))
+            near.update(ref[miles <= FERRY_DOCK_MILES].tolist())
+        docked.append(refs + sorted(near))
+    return docked
+
+
 def load_access_map(pbf_path: str, places) -> AccessMap:
     """Read lots, roads, gates and trails near `places` ((lat, lon) pairs) from a .osm.pbf."""
     import osmium
@@ -450,6 +499,10 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
     refs, owner = array.array("q"), array.array("q")
     gate_refs, gate_owner = [], []                  # links that exist only when gates are open
     shut_refs, shut_owner = [], []                  # links through a barrier that never opens
+    ferries = _car_ferries(pbf_path)
+    docks = {(i + di, j + dj) for _refs, ends in ferries for _r, *p in ends
+             for i, j in [bucket(*p)] for di in (-1, 0, 1) for dj in (-1, 0, 1)}
+    dock_nodes = []                                 # road nodes near a car ferry's end
     n_parts = 0
 
     def add_road(part_ids, shape, ends, close, aisle, street):
@@ -501,6 +554,8 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
             private.append(np.array(line))
         if drivable:                    # every road counts toward connectivity
             ids = [r for r, _p in nodes]
+            if docks:
+                dock_nodes.extend((r, *p) for r, p in nodes if bucket(*p) in docks)
             aisle = tags.get("highway") == "service"
             street = tags.get("name") if tags.get("highway") == "residential" else None
             met = [r for r in ids if r in barriers]
@@ -518,16 +573,26 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
         return AccessMap([], [], walks)
 
     refs, owner = np.array(refs, dtype=np.int64), np.array(owner, dtype=np.int64)
+    ferry_refs, ferry_owner = [], []    # a ferry is a link like a road, never a place to stop
+    for ids in _dock(ferries, dock_nodes):
+        ferry_refs.extend(ids)
+        ferry_owner.extend([n_parts] * len(ids))
+        streets.append(None)
+        n_parts += 1
+
+    def links(more_owner, more_refs):
+        return (np.append(owner, np.array(more_owner, dtype=np.int64)),
+                np.append(refs, np.array(more_refs, dtype=np.int64)), n_parts)
 
     def network(more_owner, more_refs):
-        return _connected_ways(np.append(owner, np.array(more_owner, dtype=np.int64)),
-                               np.append(refs, np.array(more_refs, dtype=np.int64)), n_parts)
+        return _connected_ways(*links(more_owner, more_refs))
 
-    label = _network_labels(owner, refs, n_parts)
+    label = _network_labels(*links(ferry_owner, ferry_refs))
     in_open = np.bincount(label)[label] >= MIN_NETWORK_WAYS
-    in_reach = network(gate_owner, gate_refs)
+    in_reach = network(gate_owner + ferry_owner, gate_refs + ferry_refs)
     in_reach &= ~_gated_neighborhoods(label, in_reach & ~in_open, streets)
-    in_all = network(gate_owner + shut_owner, gate_refs + shut_refs)
+    by_land = network(gate_owner, gate_refs)
+    in_all = network(gate_owner + shut_owner + ferry_owner, gate_refs + shut_refs + ferry_refs)
     split = [(w, in_open[i], in_reach[i]) for w, i in zip(roads, road_ids)]
     opened = [w for w, o, _r in split if o]
     gated = [w for w, o, r in split if r and not o]
@@ -544,4 +609,5 @@ def load_access_map(pbf_path: str, places) -> AccessMap:
     served = [is_served(*p) for p in lots]
     return AccessMap([p for p, ok in zip(lots, served) if ok], opened, walks, gated,
                      [m for m, ok in zip(sizes, served) if ok], closed,
-                     [w for w, i, a in zip(roads, road_ids, is_aisle) if a and in_reach[i]])
+                     [w for w, i, a in zip(roads, road_ids, is_aisle) if a and in_reach[i]],
+                     [w for w, i in zip(roads, road_ids) if in_reach[i] and not by_land[i]])
