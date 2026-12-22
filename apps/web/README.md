@@ -50,6 +50,7 @@ No router and no state library — one state-driven view.
 | `src/format.ts`, `src/report/icons.tsx`, `src/shared.tsx` | Formatting/units, weather + moon iconography, shared widgets |
 | `src/theme.ts` | Light/dark override: `useTheme()` (follow the device unless the masthead toggle stored `theme` = `light`/`dark` in `localStorage`) |
 | `src/rum.ts` | CloudWatch RUM telemetry (performance/errors/http; no cookies) |
+| `src/analytics.ts`, `public/analytics-init.js` | Plausible custom events and the properties sent with every event (see Analytics) |
 | `src/styles/01…13-*.css` | Layered hand-written CSS (tokens → dark theme (`02a`) → red mode → per-section → responsive) |
 
 ### Static assets & generators
@@ -127,6 +128,23 @@ redefining any dark token.
 | Contrast | `--text-dim` 7.9:1 and band inks 5.9:1+ on `--card`; no text below 4.5:1 |
 | Type | IBM Plex Sans, sentence case, for all text including labels, table headers and section headers; IBM Plex Mono for numeric values only; no text below 11px outside the Sky View chart |
 | Moon icons | New/full discs fill from `--moon-new-fill` / `--moon-full-fill`; the dark and red themes swap them so the lit disc is the bright one |
+
+## Analytics
+
+Plausible (`public/analytics-init.js` + `src/analytics.ts`). Event names must match goals in the
+Plausible dashboard; custom properties need a plan that includes them. Properties are coarse
+buckets only: no place names, coordinates or search text. URLs sent to Plausible keep only
+`utm_*`, `ref` and `source` query parameters.
+
+| Event | Properties | Fired from |
+|---|---|---|
+| (every pageview and event) | `red_mode` on/off · `units` imperial/metric · `display` browser/installed | `analytics-init.js` `customProperties` |
+| `Forecast` | `source`: search, recent, quick_pick, coords, gps, link, history, nearby_result, back_to_origin, day_arrows, date_picker, next_good_night, ribbon · `when`: past, tonight, 1-3d, 4-7d, 8d+ | `App.tsx` `runQuery`, `ReportCard.tsx` `handleViewDetails` |
+| `Forecast failed` | `reason`: geo_denied, geo_unavailable, geo_unsupported, not_found, polar, bad_request, server, network | `App.tsx`, `ReportCard.tsx` |
+| `Find Nearby` | `radius` (miles) | `ReportCard.tsx` `handleFindNearby` |
+| `Nearby opened` | `rank`: 1-3, 4-10, 11+, summary | `report/Nearby.tsx` |
+| `Sky View` | `action`: play, scrub, layer (once per action per mounted view) | `report/skydome/SkyDome.tsx` |
+| `Copy link` | none | `ReportCard.tsx` `copyLink` |
 
 ## What the web app does NOT do
 

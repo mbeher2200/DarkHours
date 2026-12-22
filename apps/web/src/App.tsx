@@ -3,6 +3,7 @@ import './App.css'
 import { LocateFixed, ChevronLeft, ChevronRight, Clock, MapPin, Pencil, ArrowLeft, X, Moon, Sun } from 'lucide-react'
 import { ApiRequestError, fetchNight, fetchSuggestions, type NightQuery } from './api'
 import { tonightIso, toIsoDate, defaultImperial, availabilityFor } from './format'
+import { trackForecast, trackFailure, failReason, type ForecastSource } from './analytics'
 import DatePicker from './DatePicker'
 import type { NightReport } from './types'
 import { readLocalStorage } from './env'
@@ -221,7 +222,7 @@ export default function App() {
     return { wxForecastUnavailable: wxUnavail, satUnavailable: satUnavail, isPastDate: days < 0 }
   })()
 
-  async function runQuery(q: NightQuery, opts: { fromPop?: boolean; keepOrigin?: boolean } = {}) {
+  async function runQuery(q: NightQuery, opts: { fromPop?: boolean; keepOrigin?: boolean; source?: ForecastSource } = {}) {
     const id = ++reqRef.current
     const prev = lastQueryRef.current
     const locationChanged = !sameLocation(q, prev)
@@ -236,6 +237,7 @@ export default function App() {
       if (id !== reqRef.current) return
       setReport(r)
       lastQueryRef.current = q
+      if (opts.source) trackForecast(opts.source, q.date)
       setReportWeather(!!q.weather)
       setReportTargets(!!q.targets)
       setReportSatellites(!!q.satellites)
@@ -262,6 +264,7 @@ export default function App() {
       }
     } catch (err) {
       if (id !== reqRef.current) return
+      trackFailure(failReason(err))
       if (sameLocation(q, prev)) {
         // Same place, failed refresh: keep the report and snap the date back to it.
         if (prev?.date) setDate(prev.date)
@@ -328,7 +331,7 @@ export default function App() {
         setLon(parsed.lon!)
         setMode('coords')
       }
-      runQuery(parsed.query, { fromPop })
+      runQuery(parsed.query, { fromPop, source: fromPop ? 'history' : 'link' })
     }
   })
 
@@ -344,6 +347,7 @@ export default function App() {
 
   function useMyLocation() {
     if (!navigator.geolocation) {
+      trackFailure('geo_unsupported')
       setError('Geolocation is not supported by your browser.')
       return
     }
@@ -358,9 +362,10 @@ export default function App() {
         setMode('coords')
         setLocating(false)
         const { wxUnavail, satUnavail } = availabilityFor(date)
-        runQuery({ lat: Number(la), lon: Number(lo), date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+        runQuery({ lat: Number(la), lon: Number(lo), date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'gps' })
       },
-      () => {
+      (geoErr) => {
+        trackFailure(geoErr.code === geoErr.PERMISSION_DENIED ? 'geo_denied' : 'geo_unavailable')
         setLocating(false)
         setError('Could not get your location. Check browser permissions.')
       },
@@ -370,7 +375,7 @@ export default function App() {
 
   // Fetch `newDate` for the place currently on screen. Falls back to the form
   // fields when no report has been shown yet.
-  function goToDate(newDate: string) {
+  function goToDate(newDate: string, source: ForecastSource) {
     const base = lastQueryRef.current
     const { wxUnavail, satUnavail } = availabilityFor(newDate)
     const q: NightQuery = { date: newDate, weather: !wxUnavail, targets: true, satellites: !satUnavail }
@@ -387,14 +392,14 @@ export default function App() {
       q.lon = lo
     }
     setDate(newDate)
-    runQuery(q)
+    runQuery(q, { source })
   }
 
   function shiftDay(delta: number) {
     const from = lastQueryRef.current?.date || date
     const d = new Date(from + 'T00:00:00')
     d.setDate(d.getDate() + delta)
-    goToDate(toIsoDate(d))
+    goToDate(toIsoDate(d), 'day_arrows')
   }
 
   // Jump to an alternate location (e.g. a "Find Sky Nearby" result) without losing
@@ -407,7 +412,7 @@ export default function App() {
     setLat(String(la))
     setLon(String(lo))
     const { wxUnavail, satUnavail } = availabilityFor(date)
-    runQuery({ lat: la, lon: lo, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { keepOrigin: true })
+    runQuery({ lat: la, lon: lo, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { keepOrigin: true, source: 'nearby_result' })
   }
 
   function backToOrigin() {
@@ -416,7 +421,7 @@ export default function App() {
     if (query.location) { setMode('place'); setPlace(query.location) }
     else { setMode('coords'); setLat(String(query.lat)); setLon(String(query.lon)) }
     const { wxUnavail, satUnavail } = availabilityFor(date)
-    runQuery({ ...query, date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+    runQuery({ ...query, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'back_to_origin' })
   }
 
   // Bubble-up target for ReportCard's "View Details" drill-in (a date-only
@@ -440,18 +445,18 @@ export default function App() {
       setSuggestions([])
       setMode('place')
       setPlace(item.label)
-      runQuery({ location: item.label, date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+      runQuery({ location: item.label, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'search' })
       return
     }
     const h = item.entry
     setMode(h.mode)
     if (h.mode === 'place') {
       setPlace(h.location!)
-      runQuery({ location: h.location!, date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+      runQuery({ location: h.location!, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'recent' })
     } else {
       setLat(h.lat!)
       setLon(h.lon!)
-      runQuery({ lat: Number(h.lat), lon: Number(h.lon), date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+      runQuery({ lat: Number(h.lat), lon: Number(h.lon), date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'recent' })
     }
   }
 
@@ -484,7 +489,7 @@ export default function App() {
     setMode('place')
     setPlace(location)
     const { wxUnavail, satUnavail } = availabilityFor(date)
-    runQuery({ location, date, weather: !wxUnavail, targets: true, satellites: !satUnavail })
+    runQuery({ location, date, weather: !wxUnavail, targets: true, satellites: !satUnavail }, { source: 'quick_pick' })
   }
 
   async function onSubmit(e: FormEvent) {
@@ -513,7 +518,7 @@ export default function App() {
       q.lon = lo
     }
 
-    await runQuery(q)
+    await runQuery(q, { source: mode === 'place' ? 'search' : 'coords' })
   }
 
   // Compact search card: the report (or a deep-link load) is the focus, the
@@ -553,7 +558,7 @@ export default function App() {
         min="1900-01-01"
         max="2050-12-31"
         onChange={(d) => {
-          if (report && lastQueryRef.current) { goToDate(d) } else { setDate(d); setScopeOpen(true) }
+          if (report && lastQueryRef.current) { goToDate(d, 'date_picker') } else { setDate(d); setScopeOpen(true) }
         }}
       />
       {!report && !compact && (

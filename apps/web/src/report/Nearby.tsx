@@ -1,6 +1,7 @@
 import type { NearbyPlace, NearbyResult } from '../types'
 import { fmtDist, fmtRadiusDist, fmtWalk } from '../format'
 import { Navigation } from 'lucide-react'
+import { track, rankBucket } from '../analytics'
 
 // Top of the radius slider in ReportCard.
 const MAX_RADIUS_MILES = 100
@@ -95,6 +96,7 @@ export function NearbyResults(
     // .reverse_geocode → darksky._poi_reverse_name), not from anything in the URL.
     const appLink = `?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`
     const onClick = (e: React.MouseEvent) => {
+      track('Nearby opened', { rank: 'summary' })
       if (!onSelectLocation || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       e.preventDefault()
       onSelectLocation(p.lat, p.lon)
@@ -211,7 +213,10 @@ export function NearbyResults(
                       return ad - bd || a.bortle_class - b.bortle_class
                     })
                     .map((p, i) => {
-                      const activate = () => onSelectLocation?.(p.lat, p.lon)
+                      const activate = () => {
+                        track('Nearby opened', { rank: rankBucket(i + 1) })
+                        onSelectLocation?.(p.lat, p.lon)
+                      }
                       const appLink = `?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`
                       // Real <a href> so the row is crawlable and works with keyboard
                       // Enter, middle-click, and ctrl/cmd-click; plain left-clicks still
@@ -220,6 +225,7 @@ export function NearbyResults(
                       // which stopPropagation()s instead since it should NOT trigger activate).
                       const handleNameClick = (e: React.MouseEvent) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                          track('Nearby opened', { rank: rankBucket(i + 1) })
                           e.stopPropagation()
                           return
                         }
