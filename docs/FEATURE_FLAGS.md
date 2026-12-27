@@ -97,5 +97,5 @@ New code that reads a flag ships in two deploys:
    means an out-of-band `aws lambda update-function-configuration` on both
    functions; it causes template drift until the next real deploy reconciles it.
 3. **A bug in the gating code itself** — standard `git revert` of the merge
-   commit through the normal `main` → `deploy.yml` pipeline. Since rollout is
+   commit through the normal `main` → deploy pipeline. Since rollout is
    staged, reverting just the activation deploy is usually enough.

@@ -1,7 +1,7 @@
 name: CI — tests & security gate
 
 # Scan-only: runs the test suite + the full security gate on every push/PR.
-# Deploy is in deploy.yml (push to main only).
+# deploy.yml starts the deploy (push to main only).
 
 on:
   push:

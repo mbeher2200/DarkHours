@@ -46,11 +46,9 @@ from constructs import Construct
 
 _REPO = pathlib.Path(__file__).resolve().parents[1]
 
-# The repo whose CI publishes the /dark-sky/* destination pages. A GitHub repo slug is
-# public identity, not a secret, so it lives in source (same reasoning as CicdStack's
-# GITHUB_REPO). The numeric IDs are needed for GitHub's immutable-subject-claim format —
-# see the trust policy below and CicdStack's module docstring. `gh api repos/<owner>/<repo>`
-# prints both.
+# The repo whose CI publishes the /dark-sky/* destination pages. The numeric IDs are
+# needed for GitHub's immutable-subject-claim format — see the trust policy below and
+# CicdStack's module docstring. `gh api repos/<owner>/<repo>` prints both.
 _DESTINATIONS_REPO = os.environ.get(
     "DESTINATIONS_GITHUB_REPO", "mbeher2200/darkhours-destinations",
 )
@@ -568,7 +566,7 @@ class LambdaApiStack(Stack):
         # as the default behavior of this distribution means the SPA and API share one
         # origin — the SPA calls the API with relative paths (/night?...), so it is
         # same-origin: no CORS, no API URL baked into the bundle. apps/web/dist must be
-        # built (npm run build) before synth; CI does this in deploy.yml.
+        # built (npm run build) before synth; the deploy workflow does this.
         spa_bucket = s3.Bucket(
             self, "SpaBucket",
             block_public_access=s3.BlockPublicAccess.BLOCK_ALL,

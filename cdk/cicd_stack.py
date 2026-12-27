@@ -3,7 +3,7 @@
 GitHub Actions authenticates to AWS with **no stored keys** via OpenID Connect:
 each workflow job is handed a short-lived OIDC token (a signed JWT describing the
 repo/branch/job). AWS trusts those tokens through an IAM OIDC *identity provider*,
-and a *deploy role* whose trust policy only lets tokens from THIS repo's `main`
+and a *deploy role* whose trust policy only lets tokens from the deploy repo's `main`
 branch assume it. The job calls AssumeRoleWithWebIdentity → ~1h temporary creds.
 
 Least privilege: the role can't do much directly. It can push our app image to the
@@ -11,17 +11,16 @@ one ECR repo, and it can *assume the CDK bootstrap roles* — which are what act
 perform the CloudFormation deploy. So a leaked workflow can only deploy this app's
 stacks, nothing else.
 
-Nothing here hardcodes the account id (uses ``self.account``). The GitHub repo slug
-is the repo's own public identity, so it's fine in source; override via ``GITHUB_REPO``.
+Nothing here hardcodes the account id (uses ``self.account``). The repo that runs the
+deploy workflow comes from the environment: ``GITHUB_REPO`` (``<owner>/<name>``) and
+``GITHUB_REPO_ID``. ``app.py`` builds this stack only when both are set.
 
 GitHub's "immutable subject claims" (https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/):
-any repo renamed or transferred after 2026-07-15 has its OIDC token `sub` claim
+any repo created, renamed or transferred after 2026-07-15 has its OIDC token `sub` claim
 permanently qualified with the owner/repo's numeric database IDs —
 ``repo:<owner>@<owner_id>/<name>@<repo_id>:ref:<ref>`` — instead of the plain
-``repo:<owner>/<name>:ref:<ref>`` format. This repo was renamed on that date, so the
-trust policy has to match the ID-qualified form. The IDs are public (``gh api
-repos/<owner>/<repo>``) and, being immutable, never need updating again even across
-future renames.
+``repo:<owner>/<name>:ref:<ref>`` format. The trust policy matches the ID-qualified
+form. ``gh api repos/<owner>/<repo>`` prints both IDs.
 """
 import os
 
@@ -33,12 +32,7 @@ from aws_cdk import (
 )
 from constructs import Construct
 
-_GITHUB_REPO = os.environ.get("GITHUB_REPO", "mbeher2200/DarkHours")
 _GITHUB_OWNER_ID = os.environ.get("GITHUB_OWNER_ID", "191662990")
-_GITHUB_REPO_ID = os.environ.get("GITHUB_REPO_ID", "1247758082")
-_owner, _name = _GITHUB_REPO.split("/")
-# Only the main branch may assume the deploy role (matches the push-to-main trigger).
-_ALLOWED_SUB = f"repo:{_owner}@{_GITHUB_OWNER_ID}/{_name}@{_GITHUB_REPO_ID}:ref:refs/heads/main"
 _GITHUB_OIDC_URL = "https://token.actions.githubusercontent.com"
 # Default CDK bootstrap qualifier (the `cdk-hnb659fds-*` roles created by `cdk bootstrap`).
 _BOOTSTRAP_QUALIFIER = "hnb659fds"
@@ -48,6 +42,11 @@ _ECR_REPO_NAMES = ["pynightsky-worker"]   # api is a zip Lambda; no ECR push nee
 class CicdStack(Stack):
     def __init__(self, scope: Construct, cid: str, **kwargs):
         super().__init__(scope, cid, **kwargs)
+
+        owner, name = os.environ["GITHUB_REPO"].split("/")
+        repo_id = os.environ["GITHUB_REPO_ID"]
+        # Only the deploy repo's main branch may assume the deploy role.
+        allowed_sub = f"repo:{owner}@{_GITHUB_OWNER_ID}/{name}@{repo_id}:ref:refs/heads/main"
 
         Tags.of(self).add("Project", "pynightsky")
         Tags.of(self).add("Component", "cicd")
@@ -76,7 +75,7 @@ class CicdStack(Stack):
                         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
                     },
                     "StringLike": {
-                        "token.actions.githubusercontent.com:sub": _ALLOWED_SUB,
+                        "token.actions.githubusercontent.com:sub": allowed_sub,
                     },
                 },
             ),

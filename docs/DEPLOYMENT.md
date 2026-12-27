@@ -35,6 +35,6 @@ The CLI's `--show-nearby` takes up to 150 mi. The web API caps the radius at 120
 - `apps/web/` is the DarkHours React SPA. See [apps/web/README.md](../apps/web/README.md).
 - `Dockerfile.worker` is used only for the Trivy security scan and the throwaway perf-test recipe. It's not part of the deployment.
 
-**CI/CD.** A push to `main` runs the test suite, assumes the deploy role through GitHub OIDC (no long-lived AWS keys), builds the SPA, and runs `cdk deploy PyNightSkyLambda`. No Docker build or registry push happens. A separate `security.yml` workflow runs Bandit, pip-audit, Semgrep, gitleaks, and Trivy on every branch.
+**CI/CD.** A push to `main` starts the deploy workflow, which runs in a separate repo. It runs the test suite, builds the SPA, assumes the deploy role through GitHub OIDC (no long-lived AWS keys), and runs `cdk deploy PyNightSkyLambda`. No Docker build or registry push happens. A separate `security.yml` workflow runs Bandit, pip-audit, Semgrep, gitleaks, and Trivy on every branch.
 
 Want your own instance? Deploy the CDK stacks into your own AWS account with `PYNIGHTSKY_BACKEND=aws`. Resource names (bucket, table, place index, queue URL) come in through environment variables and are deliberately kept out of the source.

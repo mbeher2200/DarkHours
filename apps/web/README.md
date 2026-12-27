@@ -26,7 +26,7 @@ live API origin read from `VITE_API_ORIGIN` in a gitignored `.env.local` (see
 `.env.example`) — the deployed URL stays out of the repo. Without it, API calls
 simply fail and the shell still renders.
 
-Deployment is automatic: `deploy.yml` builds `dist/` and CDK's `BucketDeployment`
+Deployment is automatic: the deploy workflow builds `dist/` and CDK's `BucketDeployment`
 publishes it with the `PyNightSkyLambda` stack.
 
 ## Architecture
