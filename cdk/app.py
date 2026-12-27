@@ -19,8 +19,10 @@ _env = cdk.Environment(
 # Lambda + CloudFront is the live compute platform.
 LambdaApiStack(app, "PyNightSkyLambda", env=_env)
 
-# Keyless GitHub Actions deploys (OIDC provider + scoped deploy role).
-CicdStack(app, "PyNightSkyCicd", env=_env)
+# Keyless GitHub Actions deploys (OIDC provider + scoped deploy role). Deployed by hand
+# with GITHUB_REPO and GITHUB_REPO_ID set to the repo that runs the deploy workflow.
+if os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_REPO_ID"):
+    CicdStack(app, "PyNightSkyCicd", env=_env)
 
 # Scheduled TLE cache warmer (EventBridge → Lambda → DynamoDB).
 WarmerStack(app, "PyNightSkyWarmer", env=_env)

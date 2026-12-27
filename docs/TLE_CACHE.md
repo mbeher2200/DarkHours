@@ -123,7 +123,7 @@ empty train list. Normal between launches; sustained over weeks it is not.
 
 ## Operations
 
-`PyNightSkyWarmer` is deployed manually (`deploy.yml` targets `PyNightSkyLambda` only):
+`PyNightSkyWarmer` is deployed manually (the deploy workflow targets `PyNightSkyLambda` only):
 
 ```
 cdk deploy PyNightSkyWarmer

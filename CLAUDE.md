@@ -58,12 +58,18 @@ aws/live auto-skip). Per-file inventory: `tests/README.md`.
 ## Ship flow (CI/CD)
 
 - **Branch → PR → squash-merge to `main` = deploy.** `.github/workflows/deploy.yml` fires
-  on push to `main`: test gate (`pytest -q`) → OIDC → `cdk deploy PyNightSkyLambda`.
+  on push to `main` and starts the deploy workflow, which runs in a separate repo, with the
+  pushed SHA. That workflow runs: test gate (`pytest -q`) → SPA build → OIDC →
+  `cdk deploy PyNightSkyLambda`. The README badge shows the trigger, not the deploy result.
   Both the API and worker are **zip Lambdas** — CDK asset bundling pip-installs deps on
   `linux/arm64` inline during deploy; no Docker build or ECR push in CI.
 - `PyNightSkyProviderHealth` (like `PyNightSkyWarmer`/`PyNightSkyCicd`) is deployed manually,
-  once — `deploy.yml` only ever targets `PyNightSkyLambda`. Redeploy it by hand
+  once — the deploy workflow only ever targets `PyNightSkyLambda`. Redeploy it by hand
   (`cdk deploy PyNightSkyProviderHealth`) if its code changes.
+- `cdk/app.py` builds `PyNightSkyCicd` only when `GITHUB_REPO` and `GITHUB_REPO_ID` are set
+  to the repo that runs the deploy workflow.
+- The deploy repo pins the CDK CLI. Merge its `aws-cdk` update before an `aws-cdk-lib`
+  update here.
 - **`security.yml`** runs on every branch/PR (scan-only, does not gate deploy): pytest +
   Bandit, pip-audit, Semgrep, gitleaks, Trivy (image CVEs against `Dockerfile.worker`)
   via `scripts/security_scan.sh`.
