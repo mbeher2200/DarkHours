@@ -1,0 +1,4 @@
+# Used by the Lambda build to compile timezonefinder, which publishes no arm64 wheel.
+# Matches build-system.requires in its pyproject.toml.
+setuptools>=62.3
+cffi

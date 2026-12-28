@@ -21,8 +21,8 @@ ENV PATH="/venv/bin:$PATH"
 WORKDIR /app
 # Engine runtime only (no FastAPI/uvicorn — the worker is SQS-triggered, not HTTP)
 # plus the Lambda Runtime Interface Client.
-COPY requirements.txt requirements-worker.txt ./
-RUN pip install -r requirements-worker.txt
+COPY requirements-worker-image.txt ./
+RUN pip install -r requirements-worker-image.txt
 
 # App code — includes darkhours/de421.bsp (ephemeris) which plan_trip needs.
 COPY darkhours/ ./darkhours/

@@ -1,0 +1,4 @@
+# Dockerfile.worker only (Trivy scan, throwaway in-region perf test): the worker's
+# dependencies plus the Lambda Runtime Interface Client.
+-r requirements-worker.in
+awslambdaric==4.2.3

@@ -1,11 +1,13 @@
 version: 2
 updates:
-  # Python runtime + dev + security deps (root requirements*.txt). Grouped into one
-  # PR to keep the noise down.
+  # Python runtime + dev + security deps (root requirements*.in and their locked .txt).
+  # Grouped into one PR to keep the noise down.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       python-deps:
@@ -20,16 +22,23 @@ updates:
     directory: "/cdk"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
 
-  # Container base image (Dockerfile FROM digest) — this is how base-OS security
-  # patches reach the image: a new amazonlinux:2023 publish -> a digest-bump PR.
+  # Dockerfile.tools images, and the container base image (Dockerfile FROM digest) —
+  # this is how base-OS security patches reach the image: a new amazonlinux:2023
+  # publish -> a digest-bump PR.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
 
   # GitHub Actions pinned versions in our workflows
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7

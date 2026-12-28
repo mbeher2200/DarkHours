@@ -10,6 +10,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+GITLEAKS_IMAGE="$(scripts/tool_image.sh gitleaks)" || exit 1
+TRIVY_IMAGE="$(scripts/tool_image.sh trivy)" || exit 1
+
 fail=0
 run() {  # run "<label>" cmd...
   local label="$1"; shift
@@ -29,18 +32,19 @@ run "Semgrep (SAST)" semgrep --error -q --metrics off \
   darkhours apps darkhours.py tripbuilder.py
 
 # 4. gitleaks — secrets across the full git history (needs full clone / fetch-depth 0)
-run "gitleaks (secret history)" docker run --rm -v "$PWD:/repo" \
-  ghcr.io/gitleaks/gitleaks:latest git /repo --redact
+run "gitleaks (secret history)" docker run --rm -v "$PWD:/repo:ro" \
+  "$GITLEAKS_IMAGE" git /repo --redact
 
 # 5. Trivy (from its Docker image) — IaC misconfig + repo secrets + image CVEs
-TRIVY=(docker run --rm -v "$PWD:/repo" -w /repo aquasec/trivy:latest)
+TRIVY=(docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE")
 SKIP="--skip-dirs .venv,Sky,cdk.out,**/cdk.out,tools,.git"
-run "Trivy (IaC/Dockerfile misconfig)" "${TRIVY[@]}" config --severity HIGH,CRITICAL --exit-code 1 -q $SKIP .
+run "Trivy (IaC/Dockerfile misconfig)" "${TRIVY[@]}" config --severity HIGH,CRITICAL --exit-code 1 -q $SKIP \
+  --skip-files Dockerfile.tools .   # a version list, never built
 run "Trivy (repo secrets)"             "${TRIVY[@]}" fs --scanners secret --exit-code 1 -q $SKIP .
 
 if docker image inspect pynightsky-worker:latest >/dev/null 2>&1; then
   docker save pynightsky-worker:latest -o /tmp/_pns_scan.tar
-  run "Trivy (image CVEs)" docker run --rm -v /tmp:/scan -v "$PWD:/repo" aquasec/trivy:latest \
+  run "Trivy (image CVEs)" docker run --rm -v /tmp:/scan:ro -v "$PWD:/repo:ro" "$TRIVY_IMAGE" \
     image --input /scan/_pns_scan.tar --ignorefile /repo/.trivyignore \
     --severity HIGH,CRITICAL --exit-code 1 -q
   rm -f /tmp/_pns_scan.tar
