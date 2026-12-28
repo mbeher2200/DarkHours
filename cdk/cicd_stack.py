@@ -6,10 +6,8 @@ repo/branch/job). AWS trusts those tokens through an IAM OIDC *identity provider
 and a *deploy role* whose trust policy only lets tokens from the deploy repo's `main`
 branch assume it. The job calls AssumeRoleWithWebIdentity → ~1h temporary creds.
 
-Least privilege: the role can't do much directly. It can push our app image to the
-one ECR repo, and it can *assume the CDK bootstrap roles* — which are what actually
-perform the CloudFormation deploy. So a leaked workflow can only deploy this app's
-stacks, nothing else.
+The role's own policy covers the worker ECR repo. The CDK roles that perform the deploy trust
+this role by name and are set up outside this stack.
 
 Nothing here hardcodes the account id (uses ``self.account``). The repo that runs the
 deploy workflow comes from the environment: ``GITHUB_REPO`` (``<owner>/<name>``) and
@@ -34,8 +32,6 @@ from constructs import Construct
 
 _GITHUB_OWNER_ID = os.environ.get("GITHUB_OWNER_ID", "191662990")
 _GITHUB_OIDC_URL = "https://token.actions.githubusercontent.com"
-# Default CDK bootstrap qualifier (the `cdk-hnb659fds-*` roles created by `cdk bootstrap`).
-_BOOTSTRAP_QUALIFIER = "hnb659fds"
 _ECR_REPO_NAMES = ["pynightsky-worker"]   # api is a zip Lambda; no ECR push needed
 
 
@@ -81,21 +77,9 @@ class CicdStack(Stack):
             ),
         )
 
-        # (1) Assume the CDK bootstrap roles — these do the actual CloudFormation work
-        #     (deploy / publish file+image assets / context lookups). This is the
-        #     recommended least-privilege pattern: the OIDC role itself holds no broad
-        #     CFN/IAM powers; it just borrows the scoped bootstrap roles at deploy time.
-        deploy_role.add_to_policy(iam.PolicyStatement(
-            sid="AssumeCdkBootstrapRoles",
-            actions=["sts:AssumeRole"],
-            resources=[
-                f"arn:aws:iam::{self.account}:role/cdk-{_BOOTSTRAP_QUALIFIER}-*-{self.account}-{self.region}",
-            ],
-        ))
-
-        # (2) Push to the worker ECR repo (used only by the benchmark script; not CI).
-        #     GetAuthorizationToken is account-wide (can't be resource-scoped);
-        #     the layer/image actions are scoped to our one repo.
+        # Push to the worker ECR repo (used only by the benchmark script; not CI).
+        # GetAuthorizationToken is account-wide (can't be resource-scoped);
+        # the layer/image actions are scoped to our one repo.
         deploy_role.add_to_policy(iam.PolicyStatement(
             sid="EcrAuth",
             actions=["ecr:GetAuthorizationToken"],
