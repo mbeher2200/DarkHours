@@ -19,6 +19,9 @@ updates:
       # fastapi >=0.142 needs opentelemetry-api>=1.44; semgrep pins ~=1.37.
       - dependency-name: "fastapi"
         versions: [">=0.142"]
+      # semgrep pins click ~=8.4.2.
+      - dependency-name: "click"
+        versions: [">=8.5"]
 
   # CDK Python dependencies
   - package-ecosystem: "pip"
