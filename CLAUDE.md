@@ -79,8 +79,7 @@ aws/live auto-skip). Per-file inventory: `tests/README.md`.
 
 ### Security gate notes
 - Trivy image CVEs are gated HIGH/CRITICAL. Accepted, **time-boxed** suppressions live in
-  `.trivyignore` with a justification + removal trigger (currently 4 `libsolv` CVEs from
-  the AL2023 base — remove when AWS ships the patched package).
+  `.trivyignore` with a justification + removal trigger (currently none).
 - This is a **public repo**: never commit the S3 bucket name, DynamoDB table name, AWS
   account id, or role ARNs. They're injected via env/secrets and discovered at runtime —
   see below. `scripts/profile_aws.sh` reads them from the environment for this reason.
