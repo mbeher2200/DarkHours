@@ -8,6 +8,9 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # Includes packages that are only in the locked .txt files. Covers /cdk too.
+    allow:
+      - dependency-type: "all"
     open-pull-requests-limit: 5
     groups:
       python-deps:
