@@ -1,0 +1,5 @@
+# Async job worker dependencies: the engine runtime (skyfield, boto3, numpy grids —
+# no rasterio/GDAL; see docs/RASTERIO_REPLACEMENT.md) — NO FastAPI/uvicorn, the
+# worker is SQS-triggered, not HTTP. The deployed worker is a zip Lambda.
+-r requirements.in
+python-json-logger==4.2.0

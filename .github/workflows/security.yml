@@ -19,11 +19,11 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0          # full history so the gitleaks scan sees all commits
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -42,12 +42,12 @@ jobs:
       - name: Generate SBOM (CycloneDX)
         run: |
           docker save pynightsky-worker:latest -o /tmp/img.tar
-          docker run --rm -v /tmp:/scan aquasec/trivy:latest image \
+          docker run --rm -v /tmp:/scan "$(scripts/tool_image.sh trivy)" image \
             --input /scan/img.tar --format cyclonedx --output /scan/sbom.cdx.json -q
           cp /tmp/sbom.cdx.json sbom.cdx.json
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json

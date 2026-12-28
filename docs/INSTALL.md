@@ -11,9 +11,18 @@ pip install -r requirements.txt          # runtime dependencies
 pip install -r requirements-dev.txt      # + pytest, for running the test suite
 ```
 
-`requirements.txt` holds the runtime libraries and nothing else. `requirements-dev.txt` adds the test tools on top. There are four more files you can ignore for local CLI work. `requirements-api.txt`, `requirements-worker.txt`, and `requirements-security.txt` belong to the cloud deployment (API server, background worker, security-scanning CI). `requirements-build.txt` holds the offline index and grid builders. Rasterio lives there, and only there.
+`requirements.txt` holds the runtime libraries and nothing else. `requirements-dev.txt` adds the test tools on top. There are six more files you can ignore for local CLI work. `requirements-api.txt`, `requirements-worker.txt`, `requirements-worker-image.txt`, `requirements-wheel-build.txt`, and `requirements-security.txt` belong to the cloud deployment (API server, background worker, scan image, Lambda package build, security-scanning CI). `requirements-build.txt` holds the offline index and grid builders. Rasterio lives there, and only there.
 
-There's no application container. Both cloud Lambdas ship as zip packages. See [Cloud Deployment](DEPLOYMENT.md). The one Dockerfile in the repo, `Dockerfile.worker`, exists for the Trivy image scan in CI and the throwaway in-region perf test. That's it.
+Except for `requirements-build.txt`, each `.txt` is generated from the `.in` file of the same name. To change a dependency, edit the `.in` file and regenerate:
+
+```bash
+pip install pip-tools
+scripts/lock_requirements.sh             # add --upgrade to move every pin to its newest version
+```
+
+`Dockerfile.tools` holds the versions of the container images the scan and the Lambda build use.
+
+There's no application container. Both cloud Lambdas ship as zip packages. See [Cloud Deployment](DEPLOYMENT.md). The one Dockerfile that gets built, `Dockerfile.worker`, exists for the Trivy image scan in CI and the throwaway in-region perf test. That's it.
 
 ## First run
 

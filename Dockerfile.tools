@@ -1,0 +1,6 @@
+# Versions of the container images our tooling runs. Not built: scripts/tool_image.sh
+# and cdk/lambda_api_stack.py read the image reference for a name from here, and
+# Dependabot updates it.
+FROM ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f AS gitleaks
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
+FROM public.ecr.aws/sam/build-python3.13:1.175.0@sha256:bc80d77652df5bcb076cbba4c884566afad019c200aba6a1571e01dc8686f6be AS lambda-build

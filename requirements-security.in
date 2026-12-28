@@ -1,0 +1,7 @@
+# Security-scan toolchain (SAST + dependency audit). Run via scripts/security_scan.sh.
+# Trivy (container/fs scan) is run from its official Docker image — no pip install.
+# CI installs this together with requirements-dev.txt, so both resolve as one set.
+-r requirements-dev.in
+bandit==1.9.4
+pip-audit==2.10.1
+semgrep==1.190.0

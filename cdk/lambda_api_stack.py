@@ -18,6 +18,7 @@ from aws_cdk import (
     Stack,
     BundlingOptions,
     CfnOutput,
+    DockerImage,
     Duration,
     RemovalPolicy,
     Tags,
@@ -56,6 +57,14 @@ _DESTINATIONS_OWNER_ID = os.environ.get("DESTINATIONS_GITHUB_OWNER_ID", "1916629
 _DESTINATIONS_REPO_ID = os.environ.get("DESTINATIONS_GITHUB_REPO_ID", "1314433826")
 
 
+def _bundling_image() -> DockerImage:
+    """The image that pip-installs the Lambda dependencies, pinned in Dockerfile.tools."""
+    for line in (_REPO / "Dockerfile.tools").read_text().splitlines():
+        if line.startswith("FROM ") and line.endswith(" AS lambda-build"):
+            return DockerImage.from_registry(line.split()[1])
+    raise RuntimeError("Dockerfile.tools has no lambda-build image")
+
+
 def _stage_worker_src() -> str:
     """Stage the minimal source the worker zip needs as the bundling input.
 
@@ -63,8 +72,8 @@ def _stage_worker_src() -> str:
     as raw-binary grids with numpy+boto3; the PAD-US index is a numpy .npz), so the
     worker fits a zip Lambda (~169 MB unzipped < 250 MB). We ship the engine source,
     apps (minus the web SPA), the de421.bsp ephemeris (inside darkhours/),
-    the PAD-US, OSM-POI and lake-mask .npz files, and requirements.txt; bundling pip-installs the
-    deps on top.
+    the PAD-US, OSM-POI and lake-mask .npz files, and requirements-worker.txt;
+    bundling pip-installs the deps on top.
     """
     stage = _REPO / "cdk" / ".worker_build"
     if stage.exists():
@@ -77,7 +86,8 @@ def _stage_worker_src() -> str:
     for _npz in ("darkhours_padus_h3.npz", "osm_pois.npz", "lightdome_h3.npz",
                  "lake_mask.npz"):
         shutil.copy(_REPO / "cache" / _npz, stage / "cache" / _npz)
-    shutil.copy(_REPO / "requirements.txt", stage / "requirements.txt")
+    for _req in ("requirements-worker.txt", "requirements-wheel-build.txt"):
+        shutil.copy(_REPO / _req, stage / _req)
     return str(stage)
 
 
@@ -99,9 +109,8 @@ def _stage_api_src() -> str:
     (stage / "cache").mkdir()
     for _npz in ("darkhours_padus_h3.npz", "osm_pois.npz", "lightdome_h3.npz"):
         shutil.copy(_REPO / "cache" / _npz, stage / "cache" / _npz)
-    # requirements-api.txt has `-r requirements.txt`; both must be present for pip.
-    shutil.copy(_REPO / "requirements.txt", stage / "requirements.txt")
-    shutil.copy(_REPO / "requirements-api.txt", stage / "requirements-api.txt")
+    for _req in ("requirements-api.txt", "requirements-wheel-build.txt"):
+        shutil.copy(_REPO / _req, stage / _req)
     return str(stage)
 
 
@@ -156,11 +165,12 @@ class LambdaApiStack(Stack):
             code=lambda_.Code.from_asset(
                 _stage_api_src(),
                 bundling=BundlingOptions(
-                    image=lambda_.Runtime.PYTHON_3_13.bundling_image,
+                    image=_bundling_image(),
                     platform="linux/arm64",
                     command=[
                         "bash", "-c",
                         "pip install --no-cache-dir -r requirements-api.txt "
+                        "--build-constraint requirements-wheel-build.txt "
                         "-t /asset-output "
                         "&& cp -r darkhours apps cache /asset-output/ "
                         # pip byte-compiles what it installs, but this cp does not, so the
@@ -303,12 +313,13 @@ class LambdaApiStack(Stack):
             code=lambda_.Code.from_asset(
                 _stage_worker_src(),
                 bundling=BundlingOptions(
-                    image=lambda_.Runtime.PYTHON_3_13.bundling_image,
+                    image=_bundling_image(),
                     platform="linux/arm64",
                     command=[
                         "bash", "-c",
-                        "pip install --no-cache-dir -r requirements.txt "
-                        "python-json-logger -t /asset-output "
+                        "pip install --no-cache-dir -r requirements-worker.txt "
+                        "--build-constraint requirements-wheel-build.txt "
+                        "-t /asset-output "
                         "&& cp -r darkhours apps cache /asset-output/ "
                         # pip byte-compiles what it installs, but this cp does not, so the
                         # app's own modules shipped as bare .py and recompiled on every cold
