@@ -5,6 +5,7 @@ import { ApiRequestError, fetchNight, fetchSuggestions, type NightQuery } from '
 import { tonightIso, toIsoDate, defaultImperial, availabilityFor } from './format'
 import { trackForecast, trackFailure, failReason, type ForecastSource } from './analytics'
 import DatePicker from './DatePicker'
+import ToolsMenu from './ToolsMenu'
 import type { NightReport } from './types'
 import { readLocalStorage } from './env'
 import { useTheme } from './theme'
@@ -617,8 +618,9 @@ export default function App() {
           DarkHours
         </h1>
         <nav className="masthead-nav" aria-label="DarkHours sites">
-          <a href="/blog/">Blog</a>
+          <ToolsMenu />
           <a href="/dark-sky/">Dark Sky Guides</a>
+          <a href="/blog/">Blog</a>
         </nav>
         <div className="masthead-actions">
           <button
