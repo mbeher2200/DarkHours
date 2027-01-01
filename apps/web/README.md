@@ -49,9 +49,10 @@ No router and no state library — one state-driven view.
 | `src/OutlookTelemetryRibbon.tsx` | 30-day outlook contribution-calendar heatmap with per-night drill-in |
 | `src/format.ts`, `src/report/icons.tsx`, `src/shared.tsx` | Formatting/units, weather + moon iconography, shared widgets |
 | `src/theme.ts` | Light/dark override: `useTheme()` (follow the device unless the masthead toggle stored `theme` = `light`/`dark` in `localStorage`) |
+| `src/InstallTip.tsx`, `src/installTipRules.ts` | "Add to Home Screen" tip on the empty state (see Installable) |
 | `src/rum.ts` | CloudWatch RUM telemetry (performance/errors/http; no cookies) |
 | `src/analytics.ts`, `public/analytics-init.js` | Plausible custom events and the properties sent with every event (see Analytics) |
-| `src/styles/01…13-*.css` | Layered hand-written CSS (tokens → dark theme (`02a`) → red mode → per-section → responsive) |
+| `src/styles/01…15-*.css` | Layered hand-written CSS (tokens → dark theme (`02a`) → red mode → per-section → responsive) |
 
 ### Static assets & generators
 
@@ -88,6 +89,15 @@ and no web API can change that: iOS exposes no status-bar foreground control,
 and dark glyphs require a light bar. Users who want the glyphs red too need the
 system-wide red tint (Settings → Accessibility → Display & Text Size → Color
 Filters → Color Tint), which is outside the app's reach.
+
+The Home Screen tip (`src/InstallTip.tsx`) sits below the sample reports on the empty state:
+
+| Visitor | Tip |
+|---|---|
+| iPhone, iPad (including iPadOS with a Mac user agent) | Share steps |
+| Android, after `beforeinstallprompt` fires | Install button |
+| Installed app, desktop, iOS in-app browsers | none |
+| Dismissed | none; `localStorage` `install-tip-dismissed` = `1` |
 
 ### Red night-vision mode
 

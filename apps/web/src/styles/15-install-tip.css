@@ -1,0 +1,48 @@
+/* "Add to Home Screen" tip on the empty state (phones and tablets only). */
+.install-tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.install-tip-copy {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.install-tip-copy p { margin: 0; }
+.install-tip-title { font-weight: 600; color: var(--text-h); }
+.install-tip-steps { color: var(--text-dim); }
+.install-tip-steps svg { vertical-align: -2px; }
+.install-tip-install,
+.install-tip-close {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+.install-tip-install {
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  font: 500 13px var(--sans);
+  color: var(--text-h);
+}
+.install-tip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  color: var(--text-dim);
+}
+.install-tip-install:hover { border-color: var(--accent); }
+.install-tip-close:hover { color: var(--text-h); }
+.install-tip button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
