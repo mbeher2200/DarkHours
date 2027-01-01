@@ -6,9 +6,9 @@ import logging
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import numpy as np
 from skyfield.api import Loader, Star, load, wgs84
@@ -246,64 +246,54 @@ def _moon_interferes(sep_deg, moon_alt_deg, moon_dist_km, target_alt_deg,
 
 _ZHR_DECAY_FLOOR = 2.0  # meteors/hr — below this, indistinguishable from sporadic background
 
+_J2000 = datetime(2000, 1, 1, 12, tzinfo=timezone.utc)
+_SUN_DEG_PER_DAY = 0.98561  # mean rate against the J2000 equinox
 
-def _resolve_peak_year_offset(entry: dict, night_date) -> "tuple[int, int] | None":
-    """Find the year_offset in (0, -1, 1) whose calendar peak date is nearest
-    night_date (handles year-boundary showers: Quadrantids, Ursids). Returns
-    (year_offset, delta_days), or None if peak_month/peak_day never form a
-    valid date across all three offsets.
 
-    The single source of truth for "which year's peak is this night closest
-    to" — _days_from_peak() and _peak_datetime() both call this so they can
-    never disagree about which peak instance a given night belongs to.
+def _sun_longitude_j2000(when: datetime) -> float:
+    """Geometric solar longitude in degrees, J2000 equinox, good to ~0.01 deg
+    (about 15 minutes of time). Meeus, Astronomical Algorithms, ch. 25.
     """
-    from datetime import date as _date
-
-    peak_month = entry["peak_month"]
-    peak_day   = entry["peak_day"]
-    best = None  # (year_offset, delta)
-    for year_offset in (0, -1, 1):
-        try:
-            peak  = _date(night_date.year + year_offset, peak_month, peak_day)
-            delta = (night_date - peak).days
-            if best is None or abs(delta) < abs(best[1]):
-                best = (year_offset, delta)
-        except ValueError:
-            continue
-    return best
-
-
-def _days_from_peak(entry: dict, night_date) -> "float | None":
-    """Signed day-delta from night_date to the nearest instance of this
-    shower's peak. Extracted so decay math and note-text share one
-    peak-finding implementation.
-    """
-    resolved = _resolve_peak_year_offset(entry, night_date)
-    return resolved[1] if resolved else None
-
-
-def _peak_datetime(entry: dict, night_date) -> "datetime | None":
-    """UTC datetime of this shower's peak, for whichever year
-    _resolve_peak_year_offset() picked for night_date — guaranteed
-    consistent with _days_from_peak()'s choice of year for the same
-    night_date. Returns None if the catalog entry has no peak_hour_utc yet
-    (not all showers have been sourced with a peak time-of-day); callers
-    should render a date-only peak in that case, not a fabricated time.
-    """
-    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
-
-    if entry.get("peak_hour_utc") is None:
-        return None
-    resolved = _resolve_peak_year_offset(entry, night_date)
-    if resolved is None:
-        return None
-    year_offset, _delta = resolved
-    peak_month = entry["peak_month"]
-    peak_day   = entry["peak_day"]
-    return (
-        _dt(night_date.year + year_offset, peak_month, peak_day, tzinfo=_tz.utc)
-        + _td(hours=entry["peak_hour_utc"])
+    t = (when - _J2000).total_seconds() / 86400 / 36525
+    m = math.radians(357.52911 + 35999.05029 * t - 0.0001537 * t * t)
+    mean_lon = 280.46646 + 36000.76983 * t + 0.0003032 * t * t
+    center = (
+        (1.914602 - 0.004817 * t) * math.sin(m)
+        + (0.019993 - 0.000101 * t) * math.sin(2 * m)
+        + 0.000289 * math.sin(3 * m)
     )
+    precession = 1.396971 * t + 0.0003086 * t * t  # equinox of date -> J2000
+    return (mean_lon + center - precession) % 360
+
+
+@lru_cache(maxsize=256)
+def _solar_longitude_time(longitude_deg: float, year: int) -> datetime:
+    """UTC time in `year` when the sun reaches longitude_deg (J2000), to the minute."""
+    when = datetime(year, 1, 1, tzinfo=timezone.utc)
+    when += timedelta(
+        days=((longitude_deg - _sun_longitude_j2000(when)) % 360) / _SUN_DEG_PER_DAY)
+    for _ in range(5):
+        error = (longitude_deg - _sun_longitude_j2000(when) + 180) % 360 - 180
+        when += timedelta(days=error / _SUN_DEG_PER_DAY)
+    return (when + timedelta(seconds=30)).replace(second=0, microsecond=0)
+
+
+def _peak_datetime(entry: dict, night_mid: datetime) -> datetime:
+    """UTC time of the shower peak nearest to night_mid. Trying the adjacent
+    years handles showers near a year boundary (Quadrantids, Ursids).
+    """
+    return min(
+        (_solar_longitude_time(entry["peak_solar_longitude"], night_mid.year + offset)
+         for offset in (0, -1, 1)),
+        key=lambda peak: abs(night_mid - peak),
+    )
+
+
+def _days_from_peak(entry: dict, night_mid: datetime) -> int:
+    """Signed number of nights from the peak night, which is the night whose
+    night_midpoint() is nearest to _peak_datetime(). Shared by decay math and note text.
+    """
+    return math.floor((night_mid - _peak_datetime(entry, night_mid)) / timedelta(days=1) + 0.5)
 
 
 def effective_zhr(peak_zhr: float, days_from_peak: float, b_rise: float, b_decline: float) -> float:
@@ -312,15 +302,11 @@ def effective_zhr(peak_zhr: float, days_from_peak: float, b_rise: float, b_decli
     b_rise applies before peak (t < 0), b_decline at/after peak (t >= 0) — real
     showers commonly rise faster approaching peak than they decline afterward.
 
-    CAVEAT: the canonical IMO/meteor-science formulation uses solar longitude
-    (λ☉) as the time axis, not calendar days. This module already keys every
-    shower's peak off peak_month/peak_day (see _resolve_peak_year_offset), so
-    using calendar-day offset here is a deliberate simplification consistent
-    with the rest of the module. Solar longitude advances ~0.9856°/day on
-    average, so B values (per degree of solar longitude) carry over to
-    per-day within ~1.5% error most of the year — except near perihelion
-    (early January), where Earth moves ~3.4% faster than the mean rate,
-    relevant to Quadrantids (peak Jan 3) and marginally Ursids (peak Dec 22).
+    The canonical formulation uses solar longitude as the time axis. Here the
+    offset is in whole nights from the peak night (see _days_from_peak). The sun
+    moves ~0.9856 deg/day on average, so B values per degree carry over to
+    per-day within ~1.5% most of the year, and ~3.4% near perihelion (early
+    January: Quadrantids, and marginally Ursids).
     """
     if peak_zhr <= 0:
         return 0.0
@@ -361,18 +347,15 @@ def _gate_half_window_days(entry: dict) -> float:
     return max(half_curated, half_decay)
 
 
-def _meteor_shower_note(entry: dict, night_date) -> str | None:
+def _meteor_shower_note(entry: dict, night_mid: datetime) -> str | None:
     """
     Return a proximity string (e.g. '3 days before peak') or None if the
     night is outside the shower's active window.
-
-    Handles year-boundary showers (e.g. Quadrantids: peak Jan 3, active Dec–Jan)
-    by trying adjacent years and picking the closest peak.
     """
     half = _gate_half_window_days(entry)
-    best_delta = _days_from_peak(entry, night_date)
+    best_delta = _days_from_peak(entry, night_mid)
 
-    if best_delta is None or abs(best_delta) > half:
+    if abs(best_delta) > half:
         return None
 
     if best_delta == 0:
@@ -388,7 +371,7 @@ def _meteor_shower_note(entry: dict, night_date) -> str | None:
 
 def _compute_target(entry: dict, observer, eph, t_array, sample_dts: list,
                     moon_astr, moon_alt_deg_all, moon_dist_km_all,
-                    illumination_pct: float, night_date,
+                    illumination_pct: float, night_mid: datetime,
                     min_elevation: float,
                     obs_start: datetime, obs_end: datetime,
                     sky_sqm: float | None = None,
@@ -400,16 +383,14 @@ def _compute_target(entry: dict, observer, eph, t_array, sample_dts: list,
     note = None
     zhr_eff = None
     if ttype == "meteor_shower":
-        note = _meteor_shower_note(entry, night_date)
+        note = _meteor_shower_note(entry, night_mid)
         if note is None:
             return None  # outside active window
-        delta = _days_from_peak(entry, night_date)
-        if delta is not None:
-            zhr_eff = round(
-                effective_zhr(entry.get("peak_zhr", 0), delta,
-                              entry.get("b_rise", 0.0), entry.get("b_decline", 0.0)),
-                1,
-            )
+        zhr_eff = round(
+            effective_zhr(entry.get("peak_zhr", 0), _days_from_peak(entry, night_mid),
+                          entry.get("b_rise", 0.0), entry.get("b_decline", 0.0)),
+            1,
+        )
 
     try:
         if ttype == "planet":
@@ -470,7 +451,7 @@ def _compute_target(entry: dict, observer, eph, t_array, sample_dts: list,
             log.debug("planetary_magnitude failed for %r: %s", name, e)
 
     # has_catalog_data: True when we can evaluate site photo-viability.
-    # Meteor showers are exempt — their activity is gated by peak_day window,
+    # Meteor showers are exempt — their activity is gated by the peak window,
     # not sky brightness (individual meteors are bright transient events).
     has_catalog_data = (
         (sb is not None or mag is not None)
@@ -660,36 +641,44 @@ def load_targets() -> list:
         return []
 
 
-def active_meteor_showers(target_date) -> list:
+def night_midpoint(sunset: datetime, sunrise: datetime, lon: float) -> datetime:
+    """Mean solar midnight (UTC) at lon for the night from sunset to sunrise.
+
+    Consecutive nights are exactly 24 h apart, unlike the halfway points between
+    sunset and sunrise, so every shower peak has exactly one peak night.
     """
-    Return basic info for all meteor showers active on target_date.
+    day = timedelta(days=1)
+    first = _J2000 - timedelta(hours=12 + lon / 15)  # mean midnight, 2000-01-01
+    return first + round((sunset + (sunrise - sunset) / 2 - first) / day) * day
+
+
+def active_meteor_showers(night_mid: datetime) -> list:
+    """
+    Return basic info for all meteor showers active on the night
+    whose mean solar midnight is night_mid (see night_midpoint).
 
     Does not compute sky positions — fast date-arithmetic only.
 
     Returns a list of dicts:
         [{"name": str, "note": str, "zhr": int,
-          "zhr_effective": float | None, "peak_time_utc": str | None}, ...]
+          "zhr_effective": float, "peak_time_utc": str}, ...]
     Showers outside their active window are excluded.
     """
     results = []
     for entry in load_targets():
         if entry.get("type") != "meteor_shower":
             continue
-        note = _meteor_shower_note(entry, target_date)
+        note = _meteor_shower_note(entry, night_mid)
         if note is not None:
-            delta = _days_from_peak(entry, target_date)
-            zhr_eff = (
-                round(effective_zhr(entry.get("peak_zhr", 0), delta,
-                                     entry.get("b_rise", 0.0), entry.get("b_decline", 0.0)), 1)
-                if delta is not None else None
-            )
-            peak_dt = _peak_datetime(entry, target_date)
+            zhr_eff = round(
+                effective_zhr(entry.get("peak_zhr", 0), _days_from_peak(entry, night_mid),
+                              entry.get("b_rise", 0.0), entry.get("b_decline", 0.0)), 1)
             results.append({
                 "name": entry["name"],
                 "note": note,
                 "zhr":  entry.get("peak_zhr", 0),
                 "zhr_effective": zhr_eff,
-                "peak_time_utc": peak_dt.isoformat() if peak_dt is not None else None,
+                "peak_time_utc": _peak_datetime(entry, night_mid).isoformat(),
             })
     return results
 
@@ -704,7 +693,6 @@ def visible_targets(
     night_end: datetime | None   = None,
     min_elevation: float = DEFAULT_MIN_ELEVATION,
     sky_sqm: float | None = None,
-    tz: "ZoneInfo | None" = None,
     aod: float | None = None,
 ) -> list:
     """
@@ -749,11 +737,7 @@ def visible_targets(
     moon_alt_v, _, _ = moon_astr.apparent().altaz()
     moon_alt_deg_all = moon_alt_v.degrees          # ndarray, one value per sample
     moon_dist_km_all = moon_astr.distance().km     # ndarray, Earth-Moon distance per sample
-    # sunset is UTC-aware; its raw .date() is the UTC calendar date, which for
-    # evening sunsets west of UTC (most of the Americas/Europe) is frequently
-    # one day ahead of the observer's local calendar date — meteor shower
-    # peak-proximity text/decay math needs the LOCAL date the night belongs to.
-    night_date = sunset.astimezone(tz).date() if tz is not None else sunset.date()
+    night_mid = night_midpoint(sunset, sunrise, lon)
 
     # Use provided SQM or fall back to the K&S natural-sky baseline (Bortle 2).
     _sky_sqm = sky_sqm if sky_sqm is not None else _ml.KS_NATURAL_SKY
@@ -770,7 +754,7 @@ def visible_targets(
             result = _compute_target(
                 entry, observer, eph, t_array, sample_dts,
                 moon_astr, moon_alt_deg_all, moon_dist_km_all,
-                illumination_pct, night_date,
+                illumination_pct, night_mid,
                 min_elevation,
                 obs_start, obs_end,
                 sky_sqm=_sky_sqm,

@@ -71,7 +71,7 @@ This project was developed with substantial assistance from:
 - **Meteor shower ZHR decay model**: double-exponential (asymmetric log-linear) activity-profile decay rate constants (`b_rise`/`b_decline` in `targets.json`), used to model how a shower's ZHR falls off before/after its peak date. See [docs/TARGETS.md § Meteor Shower ZHR Decay Model](TARGETS.md#meteor-shower-zhr-decay-model) for the formula and per-shower caveats.
   - Moorhead, A., Blaauw, R., Moser, D., Campbell-Brown, M., Brown, P., Cooke, W. (2019). *Meteor Shower Forecasting in Near-Earth Space.* Journal of Spacecraft and Rockets / [arXiv:1904.06370](https://arxiv.org/abs/1904.06370), Table 5 (NASA Meteoroid Environment Office)
   - Egal, A. et al. (2020). *Activity of the η-Aquariid and Orionid meteor showers.* Astronomy & Astrophysics, 640, A58
-  - Peak-time-of-day (`peak_hour_utc`) sourced from [EarthSky's meteor shower guide](https://earthsky.org/astronomy-essentials/earthskys-meteor-shower-guide/) (2026/2027 apparition), drawn from AMS/IMO predictions
+  - Peak solar longitudes (`peak_solar_longitude`) from the [IMO 2027 Meteor Shower Calendar](https://www.imo.net/files/meteor-shower/cal2027.pdf), Table 5 (International Meteor Organization)
 
 ## Python Dependencies
 
