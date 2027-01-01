@@ -849,7 +849,7 @@ def assemble_night(
             _site_sqm = ds_info.get("sqm") if ds_info else None
             _vt_future = _pool.submit(
                 _tgt.visible_targets, lat, lon, sunset, sunrise, illumination,
-                night_start=night_start, night_end=night_end, sky_sqm=_site_sqm, tz=tz,
+                night_start=night_start, night_end=night_end, sky_sqm=_site_sqm,
                 aod=_night_aod,
             )
 
@@ -979,8 +979,8 @@ def assemble_night(
         except RuntimeError as e:
             wx_error = str(e)
 
-    # --- Active meteor showers (always computed — fast date check only) ---
-    active_showers = _tgt.active_meteor_showers(target)
+    # --- Active meteor showers (always computed — fast date arithmetic only) ---
+    active_showers = _tgt.active_meteor_showers(_tgt.night_midpoint(sunset, sunrise, lon))
 
     # --- Moon altitude track (used for best-time scoring across all target types,
     # and for the aurora moonlight factor below) ---

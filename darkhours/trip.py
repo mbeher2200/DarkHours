@@ -158,9 +158,10 @@ def _from_dict(d: dict) -> NightSummary:
 # ---------------------------------------------------------------------------
 
 def _cache_key(lat: float, lon: float, d: date, with_weather: bool) -> str:
+    # v7: meteor shower peaks computed from solar longitude
     # v6: aurora now sourced from report.aurora (aurora_for_night — Kp bins when
     # they span the night, else 27-day outlook), so icon and detail view agree
-    return f"night_v6:{lat:.4f},{lon:.4f},{d.isoformat()},wx={int(with_weather)}"
+    return f"night_v7:{lat:.4f},{lon:.4f},{d.isoformat()},wx={int(with_weather)}"
 
 
 def _within_forecast_window(d: date, horizon_days: int = _FORECAST_DAYS) -> bool:

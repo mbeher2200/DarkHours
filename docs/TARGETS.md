@@ -69,19 +69,17 @@ Supported names (must match exactly): `Mercury`, `Venus`, `Mars`, `Jupiter`, `Sa
 
 ### `meteor_shower`
 
-Uses a fixed radiant point (the position in the sky the meteors appear to originate from) plus a peak date. Visibility is computed from the radiant's altitude and proximity to the moon. The output also indicates how many days before or after the peak the observation date falls.
+Uses a fixed radiant point (the position in the sky the meteors appear to originate from) plus the solar longitude of its peak. Visibility is computed from the radiant's altitude and proximity to the moon. The output also indicates how many nights before or after the peak night the observation night falls.
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `radiant_ra` | Yes | Right ascension of the radiant in the format `"HHh MMm SSs"` |
 | `radiant_dec` | Yes | Declination of the radiant in the format `"±DD° MM' SS\""` |
-| `peak_month` | Yes | Month of peak activity (1–12) |
-| `peak_day` | Yes | Day of peak activity (1–31) |
+| `peak_solar_longitude` | Yes | Solar longitude of peak activity in degrees (J2000 equinox) |
 | `active_window_days` | Yes | Total number of days the shower is active (centred on peak) — also acts as a floor for the decay-derived activity gate, see [ZHR Decay Model](#meteor-shower-zhr-decay-model) below |
 | `peak_zhr` | Yes | Zenithal hourly rate at peak (meteors/hour under ideal conditions) |
 | `b_rise` | No | Decay-rate constant for days *before* peak. Omitted → treated as 0, meaning ZHR is flat at `peak_zhr` for the whole active window (pre-decay-model behavior) |
 | `b_decline` | No | Decay-rate constant for days *at/after* peak |
-| `peak_hour_utc` | No | Approximate UTC hour-of-day (0–24, fractional) of peak activity for a specific reference apparition. Omitted → only the peak date is shown, no clock time |
 
 **Example:**
 ```json
@@ -90,13 +88,11 @@ Uses a fixed radiant point (the position in the sky the meteors appear to origin
   "type": "meteor_shower",
   "radiant_ra": "07h 28m 00s",
   "radiant_dec": "+32° 00' 00\"",
-  "peak_month": 12,
-  "peak_day": 14,
+  "peak_solar_longitude": 262.2,
   "active_window_days": 10,
   "peak_zhr": 150,
   "b_rise": 0.150,
-  "b_decline": 0.462,
-  "peak_hour_utc": 5.73
+  "b_decline": 0.462
 }
 ```
 
@@ -104,15 +100,36 @@ Uses a fixed radiant point (the position in the sky the meteors appear to origin
 
 ## Meteor Shower ZHR Decay Model
 
-A shower's ZHR isn't constant across its active window — it peaks on `peak_day` and falls off on either side. `darkhours/targets.py` (`effective_zhr()`) models this with the same double-exponential (asymmetric log-linear) profile used throughout meteor science literature:
+A shower's ZHR isn't constant across its active window — it is highest on the peak night and falls off on either side. `darkhours/targets.py` (`effective_zhr()`) models this with the same double-exponential (asymmetric log-linear) profile used throughout meteor science literature:
 
 ```
 ZHR(t) = ZHR_peak · 10^(−B·|t|)
 ```
 
-`t` is the signed day-offset from peak; `b_rise` applies for `t < 0` (approaching peak), `b_decline` for `t ≥ 0` (receding from peak) — real showers commonly rise faster than they decline.
+`t` is the signed offset in whole nights from the peak night; `b_rise` applies for `t < 0` (approaching peak), `b_decline` for `t ≥ 0` (receding from peak) — real showers commonly rise faster than they decline.
 
-**Days vs. solar longitude:** the canonical form of this equation is parameterized by solar longitude (λ☉), not calendar days, because Earth's orbital speed varies through the year (fastest near perihelion in early January). This catalog already keys every shower off a fixed `peak_month`/`peak_day` rather than a computed λ☉ crossing, so day-offset is used as a deliberate stand-in for λ☉. Solar longitude advances ≈0.9856°/day on average, so `B` values (published per degree of λ☉) carry over to per-day within ~1.5% error for most of the year — up to ~3.4% near perihelion, relevant to Quadrantids (peak Jan 3) and marginally Ursids (peak Dec 22).
+### Peak time and peak night
+
+- `_peak_datetime()` returns the UTC time when the sun reaches `peak_solar_longitude`, computed per year from the Meeus low-precision solar formula (within ~18 minutes of Skyfield/de421, 2024-2040). The nearest peak among the previous, current and next year is used.
+- The peak night is the night whose mean solar midnight at the observer's longitude is nearest to that time.
+- `_days_from_peak()` counts whole nights from the peak night. The note text, `zhr_effective` and `peak_time_utc` all use the same peak.
+- `B` values are published per degree of solar longitude and applied per night. The sun moves ≈0.9856°/day on average: ~1.5% difference for most of the year, up to ~3.4% near perihelion (Quadrantids, Ursids).
+
+| Shower | Peak solar longitude | 2027 peak (UTC) |
+|--------|----------------------|-----------------|
+| Quadrantids | 283.15° | Jan 4 03:22 |
+| Lyrids | 32.32° | Apr 23 01:39 |
+| Eta Aquariids | 45.5° | May 6 15:10 |
+| Delta Aquariids | 128.0° | Jul 31 19:33 |
+| Perseids | 140.0° | Aug 13 08:10 |
+| Orionids | 208.0° | Oct 22 00:33 |
+| Northern Taurids | 230.0° | Nov 13 00:20 |
+| Southern Taurids | 223.0° | Nov 6 01:03 |
+| Leonids | 235.27° | Nov 18 05:55 |
+| Geminids | 262.2° | Dec 14 19:51 |
+| Ursids | 270.7° | Dec 23 04:17 |
+
+Source: [IMO 2027 Meteor Shower Calendar](https://www.imo.net/files/meteor-shower/cal2027.pdf), Table 5.
 
 ### Zenith / radiant-altitude correction
 
@@ -135,13 +152,10 @@ Before running the full geometry pass for a shower on a given night, `_gate_half
 - Moorhead, A., Blaauw, R., Moser, D., Campbell-Brown, M., Brown, P., Cooke, W. (2019). *Meteor Shower Forecasting in Near-Earth Space.* Journal of Spacecraft and Rockets / [arXiv:1904.06370](https://arxiv.org/abs/1904.06370), Table 5 — the NASA Meteoroid Environment Office's operational double-exponential fit to CMOR radar flux measurements.
 - Egal, A. et al. (2020). *Activity of the η-Aquariid and Orionid meteor showers.* Astronomy & Astrophysics, 640, A58 — used to corroborate the Eta Aquariid and Orionid values against a visual/video-based fit; Moorhead's radar-fit point estimates for both showers fall inside Egal's reported range.
 
-`peak_hour_utc` values are sourced from [EarthSky](https://earthsky.org/astronomy-essentials/earthskys-meteor-shower-guide/)'s 2026/2027 meteor shower guide (itself drawn from AMS/IMO predictions) and the American Meteor Society calendar.
-
 **Caveats:**
 - Moorhead et al.'s table is fit to *radar* flux, not visual ZHR — radar profiles are typically sharper than visual ones (radar detects far more faint meteors, amplifying the apparent gradient). This pairs a radar-fit *shape* (`b_rise`/`b_decline`) with each catalog entry's existing *visual* `peak_zhr` *amplitude* — a reasonable approximation (shape is more transferable than amplitude across detection methods) but a known provenance mismatch.
 - Perseids and Leonids use only the "base component" of Moorhead's two-component fit — the paper also gives a sharper "peak spike" component with a degenerate `Bm = 0` that isn't usable in this single-formula model. This means the model slightly *under*-predicts ZHR right at peak night for these two showers specifically (a safe direction to be wrong in).
 - Northern/Southern Taurids fit `Bm ≈ 0` (a genuinely flat, broad plateau, consistent with their well-known low-level long tail) — substituted with the `b_rise` value since a literal 0 is degenerate for the decay formula (implies the shower never decays). A modeling choice, not a literature value.
-- `peak_hour_utc` is pinned to the 2026/2027 apparition specifically and will drift a few hours in other years (leap-year solar-longitude cycle) — the same order of imprecision this catalog already accepts for the fixed `peak_month`/`peak_day` fields, just one level deeper.
 - These values were extracted from the primary sources via automated tooling, not manually cross-checked cell-by-cell — a spot-check against arXiv:1904.06370 Table 5 is a reasonable follow-up before leaning on exact figures for anything beyond "roughly how fast does this decay."
 - The CLI (`darkhours.py`) does not yet surface `zhr_effective` / `local_rate_at_peak` — only the web app's report does. This is a known parity gap.
 
