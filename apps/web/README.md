@@ -21,7 +21,7 @@ npm run preview    # serve the production build locally
 ```
 
 In dev there is no CloudFront, so the Vite dev server proxies the API paths
-(`/night`, `/suggest`, `/healthz`, `/calendar`, `/trip`, `/jobs`, `/nearby`) to a
+(`/night`, `/suggest`, `/healthz`, `/calendar`, `/trip`, `/jobs`, `/nearby`, `/share`) to a
 live API origin read from `VITE_API_ORIGIN` in a gitignored `.env.local` (see
 `.env.example`) — the deployed URL stays out of the repo. Without it, API calls
 simply fail and the shell still renders.
@@ -37,7 +37,10 @@ No router and no state library — one state-driven view.
 |---|---|
 | `src/App.tsx` | Shell: search form (place typeahead + recent history, coordinate mode, geolocation), date picker + day nav (a date pick or day step refetches in place; the report stays mounted, keyed by lat/lon), compact search bar once a report is shown, red-mode toggle, report scope, empty-state panel, loading skeleton, not-found error help, URL-param permalinks (`?q=`/`?lat=&lon=&date=`; a location change is a `pushState`, a date change a `replaceState`, `popstate` re-runs the URL), "Back to origin" after a nearby-site jump |
 | `src/api.ts` | All API calls. Sync `GET /night` (+ `date_only=true` partial refetch); async `GET /nearby` / `GET /calendar` → `202` + job id → polled `GET /jobs/{id}` with backoff |
-| `src/ReportCard.tsx` | Report orchestrator: score card, factor rows, alert banners (aurora/meteor, sorted by strength), moon phase, sticky section nav with prev/next night, nearby radius control (changeable after a search), units toggle, copy-link, clear-dark-hours computation, 30-min promise caches for auto-fetched outlook/nearby |
+| `src/ReportCard.tsx` | Report orchestrator: score card, factor rows, alert banners (aurora/meteor, sorted by strength), moon phase, sticky section nav with prev/next night, nearby radius control (changeable after a search), units toggle, clear-dark-hours computation, 30-min promise caches for auto-fetched outlook/nearby |
+| `src/report/ShareButton.tsx` | Share button: the phone's share sheet, or a menu with the preview picture, copy link, app links and save image; location notes |
+| `src/shareRules.ts` | Share link, title and message; rounding of the visitor's own position; location notes; whether a linked night is over. Import-free |
+| `public/share-open.js` | Opens the app from the API's `/share` page |
 | `src/report/NightTimeline.tsx` | Hour-by-hour weather table clipped to the night, sky-event dividers, live "▶ Now" row (30 s tick) with the WAQI live-haze badge, provenance footer |
 | `src/report/Targets.tsx` | Prime-target table with viability blockers (clouded out / moon washout / lost in light dome / low radiant), effective windows with clip markers, meteor-shower card |
 | `src/report/MilkyWay.tsx` | Milky Way card: local score, arch window, core altitude/azimuth, arch angle, galactic-plane waypoints accordion |
@@ -151,12 +154,13 @@ buckets only: no place names, coordinates or search text. Page URLs sent to Plau
 | Event | Properties | Fired from |
 |---|---|---|
 | (every pageview and event) | `red_mode` on/off · `units` imperial/metric · `display` browser/installed | `analytics-init.js` `customProperties` |
-| `Forecast` | `source`: search, recent, quick_pick, coords, gps, link, history, nearby_result, back_to_origin, day_arrows, date_picker, next_good_night, ribbon · `when`: past, tonight, 1-3d, 4-7d, 8d+ | `App.tsx` `runQuery`, `ReportCard.tsx` `handleViewDetails` |
+| `Forecast` | `source`: search, recent, quick_pick, coords, gps, link, history, nearby_result, back_to_origin, past_link, day_arrows, date_picker, next_good_night, ribbon · `when`: past, tonight, 1-3d, 4-7d, 8d+ | `App.tsx` `runQuery`, `ReportCard.tsx` `handleViewDetails` |
 | `Forecast failed` | `reason`: geo_denied, geo_unavailable, geo_unsupported, not_found, polar, bad_request, server, network | `App.tsx`, `ReportCard.tsx` |
 | `Find Nearby` | `radius` (miles) | `ReportCard.tsx` `handleFindNearby` |
 | `Nearby opened` | `rank`: 1-3, 4-10, 11+, summary | `report/Nearby.tsx` |
 | `Sky View` | `action`: play, scrub, layer (once per action per mounted view) | `report/skydome/SkyDome.tsx` |
-| `Copy link` | none | `ReportCard.tsx` `copyLink` |
+| `Copy link` | none | `report/ShareButton.tsx` `copyLink` |
+| `Share` | `to`: share_sheet, email, whatsapp, facebook, reddit, bluesky, x, image | `report/ShareButton.tsx` |
 
 ## What the web app does NOT do
 

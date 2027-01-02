@@ -7,6 +7,7 @@ try {
     telemetries: ["performance", "errors", "http"],
     allowCookies: false,
     enableXRay: false,
+    recordResourceUrl: false, // picture and report addresses hold the place or coordinates
     signing: false, // Public resource policy is configured, so send unsigned requests
   };
 

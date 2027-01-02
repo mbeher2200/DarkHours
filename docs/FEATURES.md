@@ -128,8 +128,9 @@ red, so checking the forecast at 2 AM doesn't cost you your dark adaptation.
 
 <!-- source: apps/web/src/App.tsx, api.ts, apps/web/public/manifest.json -->
 ## Built for the field
-Shareable permalinks for any location and date, imperial/SI toggle, place
-autocomplete with recent searches, use-my-location, mobile-friendly layout.
+Share any night to messages, social apps or as a picture, with a preview card
+showing its score. Imperial/SI toggle, place autocomplete with recent searches,
+use-my-location, mobile-friendly layout.
 Installs to your phone's home screen and opens full screen, no address bar. Free
 and open source; no account, no cookies.
 

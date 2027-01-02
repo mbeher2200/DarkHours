@@ -261,6 +261,9 @@ export interface NightReport {
   lat: number
   lon: number
   display_name: string
+  // "Moab, UT", "Tokyo, Japan" or "Zion National Park". Absent from older cached responses.
+  short_name?: string
+  street_address?: boolean   // the search or the result is a street address
   // Where to park, when this report is for a known place you walk to. The header map pin goes
   // here. Absent from date-only fetches and older cached responses.
   parking?: { lat: number; lon: number; walk_miles: number | null; gated: boolean; ferry?: boolean } | null
@@ -323,7 +326,7 @@ export interface ApiError {
 
 // Fields NightReport carries that are location-keyed, not date-keyed — never
 // re-fetched/re-merged by the date-only ("View Details") drill-in flow.
-export type LocationFields = 'light_pollution' | 'bortle_score' | 'light_dome' | 'display_name'
+export type LocationFields = 'light_pollution' | 'bortle_score' | 'light_dome' | 'display_name' | 'short_name' | 'street_address'
 
 export type DateOnlyNightReport = Omit<NightReport, LocationFields>
 

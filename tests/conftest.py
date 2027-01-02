@@ -62,3 +62,10 @@ def _offline_aurora(request, monkeypatch):
     monkeypatch.setattr(_aurora, "fetch_kp_forecast", lambda: ([], False))
     monkeypatch.setattr(_aurora, "fetch_27day_outlook", lambda: ({}, False))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_saved_area_names(monkeypatch):
+    """Keep /night tests from saving their stub place names in the developer's real cache."""
+    from darkhours import location as _loc
+    monkeypatch.setattr(_loc, "remember_area", lambda lat, lon, name: None)

@@ -73,6 +73,13 @@ This project was developed with substantial assistance from:
   - Egal, A. et al. (2020). *Activity of the η-Aquariid and Orionid meteor showers.* Astronomy & Astrophysics, 640, A58
   - Peak solar longitudes (`peak_solar_longitude`) from the [IMO 2027 Meteor Shower Calendar](https://www.imo.net/files/meteor-shower/cal2027.pdf), Table 5 (International Meteor Organization)
 
+## Fonts
+
+- **IBM Plex Sans**: used in the web app and the share picture (`apps/api/assets/`)
+  - Copyright © 2017 IBM Corp., with Reserved Font Name "Plex"
+  - License: SIL Open Font License 1.1
+  - https://github.com/IBM/plex
+
 ## Python Dependencies
 
 Runtime (`requirements.txt`):
@@ -81,6 +88,7 @@ Runtime (`requirements.txt`):
 - **timezonefinder** - Timezone lookups (MIT License)
 - **boto3** - AWS SDK (Apache 2.0)
 - **global-land-mask** - Land/water masking (MIT License)
+- **Pillow** - Draws the share picture (MIT-CMU License)
 - **h3** - Uber H3 hexagonal spatial indexing (Apache 2.0)
 
 Build-time only (`requirements-build.txt` — the runtime reads pure-numpy grid/index
