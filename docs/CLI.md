@@ -17,7 +17,7 @@ python darkhours.py --location "Grand Canyon Village, AZ" --calendar --date 2026
 - [Examples](#examples)
 - [Night Quality Score](#night-quality-score)
 - [Moonlight Modeling](#moonlight-modeling-krisciunas--schaefer-1991)
-- [Dark Hours and Clear Dark Hours](#dark-hours-and-clear-dark-hours)
+- [Clear Dark Sky Hours](#clear-dark-sky-hours)
 - [Weather](#weather)
 - [Targets](#targets)
 - [Milky Way](#milky-way)
@@ -60,8 +60,7 @@ Every run prints a single-night report:
 - **Light Pollution.** SQM, Bortle class, and djlorenz zone for the coordinates.
 - **Moon.** Phase, illumination, distance. Supermoon and micromoon flags. Eclipse type and magnitude when one applies.
 - **Meteor Showers.** Active showers with a peak note and ZHR, always shown, no flag needed. The engine also models day-decayed, radiant-altitude-corrected local rates. See [TARGETS.md](TARGETS.md#meteor-shower-zhr-decay-model).
-- **Dark Hours.** Full darkness with the moon down, with the lunar-cycle average alongside for context.
-- **Clear Dark Hours.** The part of the dark hours with 30% cloud or less. Shown when there is cloud data.
+- **Clear Dark Sky Hours.** Effective dark time, adjusted for cloud and corrected for the moon, with the lunar-cycle average alongside for context.
 
 `--weather` adds an hourly conditions table: cloud cover, seeing, transparency, wind (speed and direction), dew point, feels-like, humidity, and precipitation. Each hour gets rated 1 to 10 for astrophotography.
 
@@ -91,8 +90,7 @@ Location:           Sedona, Coconino County, Arizona, United States  (34.8689°,
 Light Pollution:    SQM 18.70  ·  Zone 7a  ·  Bortle 7  (Suburban/urban transition)  [VIIRS 2025]
 Moon:               New Moon  |  4.2% illuminated  |  363,111 km
 Meteor Showers:     Perseids · Peak night · ZHR 100
-Dark Hours:         7h 21m  ( 8:51 PM –  4:12 AM MST)  ·  avg 3.4h  ±2.7h over lunar cycle
-Clear Dark Hours:   6h 12m  ( 9:00 PM – 10:00 PM,  11:00 PM –  4:12 AM MST)
+Clear Dark Sky Hours:  6h 12m  ( 9:00 PM – 10:00 PM,  11:00 PM –  4:12 AM MST)  ·  avg 3.4h  ±2.7h over lunar cycle
 Night Quality Score:  8.3/10  (Lunar 10.0 · Dark Hours 10.0 · Weather 8.2 · Bortle 3.3)
 
 Night Timeline:
@@ -179,7 +177,7 @@ Date:               2026-05-30
 Location:           Sedona, Coconino County, Arizona, United States  (34.8689°, -111.7614°)
 Light Pollution:    SQM 18.70  ·  Zone 7a  ·  Bortle 7  (Suburban/urban transition)  [VIIRS 2025]
 Moon:               Waxing Gibbous  |  99.9% illuminated  |  405,972 km  ·  *** Micromoon ***
-Dark Hours:         None (moon up all night)  ·  avg 2.8h  ±2.1h over lunar cycle
+Clear Dark Sky Hours:  None (moon up all night)  ·  avg 2.8h  ±2.1h over lunar cycle
 Night Quality Score:  0.0/10  (Lunar 0.0 · Dark Hours 0.0 · Weather 9.0 · Bortle 3.3)
 
 Night Timeline:
@@ -262,7 +260,7 @@ if weather < 4.0:  score = min(score, weather)
 
 The cap is deliberately one-sided. Weather is usually the weakest of the four factors, so an unconditional ceiling would flatten the model into "the weather score" on nearly every night, dragging down nights that have genuinely usable time. Above the threshold nothing changes. With no weather data at all there is nothing to veto with, and the geometric mean over the remaining factors stands.
 
-Note that **Dark Hours is astronomical only**: moon-free hours within astronomical night, scored against the best night of the lunar cycle. It does not subtract clouds. Clouds are scored once under Weather and then applied again as the veto above. The report's `Dark Hours` line shows the same hours the score uses. `Clear Dark Hours` is the cloud-corrected part, shown on its own line and not scored.
+Note that **Dark Sky Hours is astronomical only**: moon-free hours within astronomical night, measured against the lunar cycle. It does not subtract clouds. Clouds are scored once under Weather and then applied again as the veto above. The "Clear Dark Sky Hours" line in the report *is* cloud-corrected, so that line can read `None (overcast)` next to a high Dark Sky Hours score. That is the two of them measuring different things, by design.
 
 **Score interpretation:**
 
@@ -312,7 +310,7 @@ The jump from negligible to severe is sharp, roughly between 20% and 30% illumin
 
 ### Proxy geometry for site-wide evaluation
 
-K&S is directional by nature. It depends on where you look relative to the moon. Site-wide metrics like the night score need a reference sky position. DarkHours uses 90° separation at 30° altitude as the proxy:
+K&S is directional by nature. It depends on where you look relative to the moon. Site-wide metrics like the night score and clear dark sky hours need a reference sky position. DarkHours uses 90° separation at 30° altitude as the proxy:
 
 - **90° separation** is the darkest sky position you can get. The scattering function bottoms out there (the cos²ρ term vanishes), which is the best realistic spot when the moon is up.
 - **30° altitude** is a fair mid-sky moon position over an evening.
@@ -323,7 +321,7 @@ For per-target evaluation, the actual moon-to-target separation, moon altitude, 
 
 **Lunar Interference score.** The moon-up fraction of astronomical night is weighted by the K&S credit at the proxy geometry, not by `(1 − illumination/100)`. A quarter moon's moonlit hours get 0.31 credit (down from 0.50). A gibbous moon's moonlit hours get 0 (down from 0.25).
 
-**Target windows.** When illumination sits at 20% or below (imperceptible to minor impact at any altitude), the full astronomical window counts as dark sky time for picking prime targets. Dark Hours and Clear Dark Hours count only hours with the moon below the horizon.
+**Clear Dark Sky Hours.** When illumination sits at 20% or below (imperceptible to minor impact at any altitude), the full astronomical window counts as dark sky time. With weather data on hand, each dark interval gets clipped further to hours where cloud cover is 30% or less.
 
 **Astro Window per target.** The model runs at the actual moon-to-target separation, moon altitude, and target altitude at every 10-minute sample. The window clips when Δmag passes the per-type contrast threshold (nebulae/galaxies: surface brightness − sky background − 3.2 mag; clusters: integrated magnitude − site SQM − 13.0; Milky Way: surface brightness − sky background − 1.5 mag).
 
@@ -339,20 +337,18 @@ For per-target evaluation, the actual moon-to-target separation, moon altitude, 
 
 ---
 
-## Dark Hours and Clear Dark Hours
+## Clear Dark Sky Hours
 
-Dark Hours is the overlap of two windows:
+Effective dark sky time is the overlap of three windows:
 
 1. **Astronomical darkness.** Sun more than 18° below the horizon (from the Skyfield ephemeris).
-2. **Moon-free periods.** Moon below the horizon.
+2. **Moon-free periods.** K&S moonlight at 0.10 Δmag or less at the proxy geometry, or illumination at 20% or less (the crescent threshold).
+3. **Clear sky.** When weather data is on hand, cloud cover at 30% or less during the dark window.
 
-Clear Dark Hours is the part of Dark Hours with cloud cover at 30% or less (50% or less on the web). It is shown when there is cloud data.
-
-The output shows tonight's dark hours next to a lunar-cycle average with its standard deviation, so you can see how typical tonight is for this spot:
+The output shows tonight's hours next to a lunar-cycle average with its standard deviation, so you can see how typical tonight is for this spot:
 
 ```
-Dark Hours:         6h 7m  (10:34 PM –  4:41 AM EDT)  ·  avg 3.0h  ±2.1h over lunar cycle
-Clear Dark Hours:   4h 7m  (10:34 PM –  2:41 AM EDT)
+Clear Dark Sky Hours:  6h 7m  (10:34 PM –  4:41 AM EDT)  ·  avg 3.0h  ±2.1h over lunar cycle
 ```
 
 ---

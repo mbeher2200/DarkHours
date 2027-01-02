@@ -128,8 +128,8 @@ class NightReport:
     moon_eclipses: list            # list[dict] — eclipses during this night
 
     # Dark time
-    dark_intervals: list  # [(start_utc, end_utc), ...] — the whole night under a thin crescent
-    dark_hours: float     # total moon-free dark hours tonight, as dark_score counts them
+    dark_intervals: list  # [(start_utc, end_utc), ...]
+    dark_hours: float     # total moon-free dark hours tonight
     dark_cycle: dict      # {tonight_hours, mean_hours, stdev_hours, score}
     dark_score: float
 
@@ -154,9 +154,6 @@ class NightReport:
     # Night-median aerosol optical depth (moonlight scattering input); None when
     # unavailable (past dates, AQ fetch failure, beyond the 7-day AQ horizon).
     night_aod: float | None = None
-
-    # The moon-free intervals dark_hours adds up. Empty on the calendar path.
-    moonless_intervals: list = field(default_factory=list)
 
     # Live station PM2.5/PM10 reading (WAQI) — a haze cross-check against the
     # forecast-driven Haze icon, surfaced only on the Night Timeline's live
@@ -719,17 +716,19 @@ def assemble_night(
             moonlit_frac = 1.0 - (dark_hours_tonight / total_astro_hours) if total_astro_hours > 0 else 0.0
             moon_score   = round(10 * ((1 - moonlit_frac) + moonlit_frac * ks_moon_credit(illumination)), 1)
 
-            # Crescent exemption for the intervals that qualify targets. The hours shown
-            # stay moon-free, the same as dark_score counts.
+            # Crescent exemption for the *displayed* Clear Dark Sky Hours
             if illumination <= KS_CRESCENT_EXEMPTION_PCT and total_astro_hours > 0:
-                target_dark_intervals = [(night_start, night_end)]
+                display_dark_hours     = total_astro_hours
+                display_dark_intervals = [(night_start, night_end)]
             else:
-                target_dark_intervals = intervals
+                display_dark_hours     = dark_hours_tonight
+                display_dark_intervals = intervals
         else:
             # No astronomical darkness (polar summer / always dark)
             intervals              = []
             dark_hours_tonight     = 0.0
-            target_dark_intervals  = []
+            display_dark_hours     = 0.0
+            display_dark_intervals = []
             moon_score             = round(10 * ks_moon_credit(illumination), 1)
 
         # --- Lunar cycle dark analysis ---
@@ -1089,9 +1088,8 @@ def assemble_night(
         moon_distance_km=round(moon_dist_km),
         moon_special=moon_special,
         moon_eclipses=moon_eclipses,
-        dark_intervals=target_dark_intervals,
-        moonless_intervals=intervals,
-        dark_hours=round(dark_hours_tonight, 2),
+        dark_intervals=display_dark_intervals,
+        dark_hours=round(display_dark_hours, 2),
         dark_cycle=cycle,
         dark_score=dark_score,
         light_pollution=ds_info,

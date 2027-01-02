@@ -281,10 +281,7 @@ export interface NightReport {
   moon_distance_km: number
   moon_special: string | null
   moon_eclipses: MoonEclipse[]
-  // Dark sky for targets: counts hours when only a thin crescent is up.
   dark_intervals: [string, string][]
-  // Moon down, as dark_hours and the dark score count it. Absent on older cached reports.
-  moonless_intervals?: [string, string][]
   dark_hours: number
   dark_cycle: DarkCycle | null
   dark_score: number

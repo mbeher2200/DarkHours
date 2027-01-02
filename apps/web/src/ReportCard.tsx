@@ -3,7 +3,6 @@ import './report/report.css'
 import type { NightReport, NearbyResult, CalendarResult } from './types'
 import { formatTime, formatHm, tzAbbr, tzTitle, fmtRadiusDist, fmtWalk, lpString, scoreBand, scoreLabel, tonightIso, availabilityFor, nightVerdict } from './format'
 import { MoonPhaseSvg, InfoTip } from './shared'
-import { clearIntervals, intervalHours } from './darkHours'
 import { fetchNearby, fetchCalendar, fetchNightDateOnly, ApiRequestError } from './api'
 import { track, trackForecast, trackFailure, failReason, type ForecastSource } from './analytics'
 import OutlookTelemetryRibbon from './OutlookTelemetryRibbon'
@@ -296,17 +295,66 @@ export default function ReportCard({
   const moonStrCard = `${r.phase_name}  ·  ${r.illumination_pct.toFixed(1)}% illuminated`
     + (specialTags.length ? `  ·  ${specialTags.join('  ·  ')}` : '')
 
-  // The hours the dark score counts: full darkness with the moon down. Clouds are in the
-  // weather score, so the clear part gets its own row.
-  const moonless = r.moonless_intervals ?? r.dark_intervals
-  const withSpans = (hours: number, spans: [string, string][]) =>
-    `${formatHm(hours)}  (${spans.map(([s, e]) => `${formatTime(s, tz)} – ${formatTime(e, tz)}`).join(',  ')} ${tzZ})`
-  const darkStr = moonless.length > 0
-    ? withSpans(r.dark_hours, moonless)
-    : (r.night_start && r.night_end ? 'None (moon up all night)' : 'None (never fully dark here)')
-      + (r.dark_cycle ? `  ·  avg ${r.dark_cycle.mean_hours}h  ±${r.dark_cycle.stdev_hours}h over lunar cycle` : '')
-  const clearDark = clearIntervals(moonless, r.weather_points ?? [])
-  const clearDarkHours = clearDark && intervalHours(clearDark)
+  let darkStr: string
+  if (r.dark_intervals.length > 0) {
+    const spans = r.dark_intervals
+      .map(([s, e]) => `${formatTime(s, tz)} – ${formatTime(e, tz)}`)
+      .join(',  ')
+    darkStr = `${formatHm(r.dark_hours)}  (${spans} ${tzZ})`
+  } else if (r.night_start && r.night_end) {
+    darkStr = 'None (moon up all night)'
+  } else {
+    darkStr = 'None (never fully dark here)'
+  }
+  if (r.dark_cycle) {
+    darkStr += `  ·  avg ${r.dark_cycle.mean_hours}h  ±${r.dark_cycle.stdev_hours}h over lunar cycle`
+  }
+
+  const CLOUD_CLEAR_THRESHOLD = 50
+  const clearDarkIntervals: [string, string][] | null = (() => {
+    const pts = (r.weather_points || []).filter(p => p.cloud_cover_pct != null && p.cloud_cover_pct <= CLOUD_CLEAR_THRESHOLD)
+    if (!(r.weather_points || []).length || !(r.weather_points || []).some(p => p.cloud_cover_pct != null)) return null
+    if (!r.dark_intervals.length) return []
+    const HOUR_MS = 3600 * 1000
+    const raw: [number, number][] = []
+    for (const [ds, de] of r.dark_intervals) {
+      const dStart = new Date(ds).getTime()
+      const dEnd   = new Date(de).getTime()
+      for (const p of pts) {
+        const ps = new Date(p.time).getTime()
+        const pe = ps + HOUR_MS
+        const is = Math.max(dStart, ps)
+        const ie = Math.min(dEnd,   pe)
+        if (is < ie) raw.push([is, ie])
+      }
+    }
+    if (!raw.length) return []
+    raw.sort((a, b) => a[0] - b[0])
+    const merged: [number, number][] = [raw[0]]
+    for (let i = 1; i < raw.length; i++) {
+      const last = merged[merged.length - 1]
+      if (raw[i][0] <= last[1]) { last[1] = Math.max(last[1], raw[i][1]) }
+      else merged.push(raw[i])
+    }
+    return merged.map(([s, e]) => [new Date(s).toISOString(), new Date(e).toISOString()])
+  })()
+
+  const clearDarkHours = clearDarkIntervals
+    ? clearDarkIntervals.reduce((sum, [s, e]) => sum + (new Date(e).getTime() - new Date(s).getTime()) / 3_600_000, 0)
+    : null
+
+  const darkStrCard = (() => {
+    if (clearDarkIntervals === null) {
+      return r.dark_intervals.length > 0
+        ? `${formatHm(r.dark_hours)}  (${r.dark_intervals.map(([s, e]) => `${formatTime(s, tz)} – ${formatTime(e, tz)}`).join(',  ')} ${tzZ})`
+        : darkStr
+    }
+    if (clearDarkIntervals.length === 0) {
+      return r.dark_intervals.length > 0 ? 'None (clouded out)' : darkStr
+    }
+    const spans = clearDarkIntervals.map(([s, e]) => `${formatTime(s, tz)} – ${formatTime(e, tz)}`).join(',  ')
+    return `${formatHm(clearDarkHours!)}  (${spans} ${tzZ})`
+  })()
 
   const formattedDate = new Intl.DateTimeFormat('en-US', {
     year: 'numeric', month: 'long', day: 'numeric',
@@ -518,18 +566,11 @@ export default function ReportCard({
         )}
 
         <MetaRow
-          k="Dark hours"
-          v={darkStr}
-          tip={<>Full darkness with the moon down, cloudy or not. The bar compares it with the best night of the lunar cycle.</>}
+          k="Clear dark hours"
+          v={darkStrCard}
+          tip={<>Hours of full darkness with no moon and under 50% cloud.</>}
           score={r.score_components.dark}
         />
-        {clearDark && moonless.length > 0 && (
-          <MetaRow
-            k="Clear dark hours"
-            v={clearDark.length > 0 ? withSpans(clearDarkHours!, clearDark) : 'None (clouded out)'}
-            tip={<>The part of the dark hours with 50% cloud or less.</>}
-          />
-        )}
         {showWeather && r.weather_score != null && (
           <MetaRow
             k="Weather"

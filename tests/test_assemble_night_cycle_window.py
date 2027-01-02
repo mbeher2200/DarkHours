@@ -157,37 +157,3 @@ def test_default_use_cycle_window_false_still_calls_sky_events(monkeypatch):
     )
 
     assert called["sky_events"] is True
-
-
-def test_dark_hours_match_the_score_under_a_thin_crescent(monkeypatch, capsys):
-    """A thin crescent opens the whole night to targets, but dark_hours and the report's
-    Dark Hours line count only moon-free time, the same hours dark_score is made from."""
-    from darkhours.format_ctx import FormatCtx
-    from darkhours.render_report import print_report
-    from darkhours.weather import WeatherPoint
-
-    target = date(2026, 7, 15)
-    utc    = lambda d, h: datetime(2026, 7, d, h, tzinfo=timezone.utc)  # noqa: E731
-    events = [{"time": utc(16, 2), "label": "Sunset"},
-              {"time": utc(16, 4), "label": "Astronomical night begins"},
-              {"time": utc(16, 8), "label": "Moonrise"},
-              {"time": utc(16, 10), "label": "Astronomical night ends"},
-              {"time": utc(16, 12), "label": "Sunrise"}]
-    monkeypatch.setattr(predictor.se, "sky_events", lambda *a, **kw: events)
-    monkeypatch.setattr(predictor.se, "moon_phase_info", lambda at: ("Waning Crescent", 15.0))
-    monkeypatch.setattr(predictor.se, "lunar_cycle_dark_analysis", lambda *a: {
-        "tonight_hours": 4.0, "mean_hours": 3.0, "stdev_hours": 1.0, "score": 6.7, "tonight": {}})
-
-    report = predictor.assemble_night(40.0, -105.0, target, ZoneInfo("America/Denver"), fetch_weather=False)
-
-    assert report.dark_intervals == [(utc(16, 4), utc(16, 10))]
-    assert report.moonless_intervals == [(utc(16, 4), utc(16, 8))]
-    assert report.dark_hours == report.dark_cycle["tonight_hours"] == 4.0
-
-    report.weather_points = [
-        WeatherPoint(**{**dict.fromkeys(WeatherPoint.__dataclass_fields__), "time": utc(16, h),
-                        "cloud_cover_pct": 90 if h == 5 else 0}) for h in range(4, 10)]
-    print_report(report, FormatCtx(ZoneInfo("America/Denver"), "si"), show_weather=False)
-    lines = {k.strip(): v.strip() for k, _, v in (l.partition(":") for l in capsys.readouterr().out.splitlines())}
-    assert lines["Dark Hours"].startswith("4h 0m")
-    assert lines["Clear Dark Hours"].startswith("3h 0m")
