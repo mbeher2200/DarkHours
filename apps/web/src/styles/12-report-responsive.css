@@ -428,7 +428,7 @@
 @media (max-width: 640px), (pointer: coarse) {
   .poi-maplink::after,
   .place-mappin::after,
-  .copy-link-btn::after,
+  .share-btn::after,
   .report-head-actions .units-toggle button::after,
   .info-tip::after {
     content: '';
@@ -447,7 +447,7 @@
   .place-mappin::after {
     inset: -12px;
   }
-  .copy-link-btn::after {
+  .share-btn::after {
     inset: -4px;
   }
   .report-head-actions .units-toggle button {

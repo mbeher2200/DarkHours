@@ -25,7 +25,7 @@ export function track(event: string, props?: Props): void {
 export type ForecastSource =
   | 'search' | 'recent' | 'quick_pick' | 'coords' | 'gps'
   | 'link' | 'history' | 'nearby_result' | 'back_to_origin'
-  | 'day_arrows' | 'date_picker' | 'next_good_night' | 'ribbon'
+  | 'past_link' | 'day_arrows' | 'date_picker' | 'next_good_night' | 'ribbon'
 
 export function whenBucket(days: number): string {
   if (days < 0) return 'past'

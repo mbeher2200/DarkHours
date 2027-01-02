@@ -16,6 +16,8 @@ import { isPrime, MeteorShowerCard, TargetsTable, MeteorAlertBanner, meteorShowe
 import { auroraAlert, AuroraAlertBanner, AuroraCard } from './report/Aurora'
 import { NearbyResults } from './report/Nearby'
 import { LightDomePanel } from './report/LightDomePanel'
+import ShareButton from './report/ShareButton'
+import type { PlaceQuery } from './shareRules'
 
 const AUTO_CALENDAR_DAYS = 30
 
@@ -75,6 +77,8 @@ export default function ReportCard({
   onDateDetail,
   onSelectLocation,
   redMode,
+  query,
+  ownLocation = false,
   onShiftDay,
   busy = false,
 }: {
@@ -87,6 +91,9 @@ export default function ReportCard({
   onDateDetail?: (next: NightReport, date: string) => void
   onSelectLocation?: (lat: number, lon: number) => void
   redMode?: boolean
+  /** The search that produced the report. */
+  query: PlaceQuery
+  ownLocation?: boolean   // the report is for the visitor's own position
   /** Load the previous (-1) / next (+1) night for the same location. */
   onShiftDay?: (delta: number) => void
   /** True while a /night refetch is in flight. */
@@ -398,34 +405,6 @@ export default function ReportCard({
     return parts.join(' · ')
   })()
 
-  // Shareable permalink: the URL already tracks location + date (runQuery and
-  // handleDateDetail both replaceState), so copying it is the whole feature.
-  const [copied, setCopied] = useState(false)
-  async function copyLink() {
-    const url = window.location.href
-    let ok = false
-    try {
-      await navigator.clipboard.writeText(url)
-      ok = true
-    } catch {
-      // Async Clipboard needs a secure context + user activation — fall back to
-      // the legacy selection path (old Safari, embedded webviews).
-      const ta = document.createElement('textarea')
-      ta.value = url
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      try { ok = document.execCommand('copy') } catch { ok = false }
-      ta.remove()
-    }
-    if (ok) {
-      track('Copy link')
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    }
-  }
-
   // Sticky section nav — only sections actually rendered this query get links.
   const hasTimeline = r.events.length > 0 || (showWeather && (r.weather_points?.length ?? 0) > 0)
   const navSections: [string, string][] = [
@@ -483,14 +462,24 @@ export default function ReportCard({
           </p>
         </div>
         <div className="report-head-actions">
-          <button
-            type="button"
-            className={`copy-link-btn${copied ? ' copied' : ''}`}
-            onClick={copyLink}
-            title="Copy a shareable link to this report"
-          >
-            {copied ? 'Copied ✓' : 'Copy link'}
-          </button>
+          <ShareButton
+            today={tonightIso}
+            street={!!r.street_address}
+            night={{
+              query,
+              place: r.short_name || placePrimary,
+              date: r.date,
+              score: r.weather_points?.length ? r.score : null,
+              label: scoreLabel(r.score),
+              weather: r.weather_score,
+              moon: r.illumination_pct,
+              waning: /waning|last|third/i.test(r.phase_name),
+              dark: clearDarkHours ?? r.dark_hours,
+              bortle: r.light_pollution?.bortle_class ?? null,
+              generated: r.wx_fetched_at ?? new Date().toISOString(),
+              approximate: ownLocation,
+            }}
+          />
           {onToggleUnits && (
             <div className="units-toggle" role="group" aria-label="Unit system">
               <button type="button" className={!imperial ? 'active' : ''} onClick={() => onToggleUnits(false)}>°C / m/s</button>

@@ -10,6 +10,7 @@ import InstallTip from './InstallTip'
 import type { NightReport } from './types'
 import { readLocalStorage, writeLocalStorage } from './env'
 import { useTheme } from './theme'
+import { addOwnSpot, isOwnSpot, nightIsOver, nightAfter, parseOwnSpots, type OwnSpots, type PlaceQuery } from './shareRules'
 import { FEATURE_GROUPS } from './content/features'
 
 // ReportCard (and everything it pulls in — report/*, CalendarRangePicker,
@@ -95,6 +96,7 @@ function firstPart(displayName: string): string {
 
 const HISTORY_KEY = 'search-history'
 const HISTORY_MAX = 12
+const OWN_SPOTS_KEY = 'own-locations'
 
 function loadHistory(): HistoryEntry[] {
   try { return JSON.parse(readLocalStorage(HISTORY_KEY) ?? '[]') } catch { return [] }
@@ -214,6 +216,11 @@ export default function App() {
   const lastQueryRef = useRef<NightQuery | null>(null)
   // Monotonic request counter: only the most recent runQuery may apply its result.
   const reqRef = useRef(0)
+  const [pastLink, setPastLink] = useState(false)
+  // The search behind `report`, which the URL can run ahead of while the next one loads.
+  const [shown, setShown] = useState<PlaceQuery>({})
+  const [ownSpots, setOwnSpots] = useState<OwnSpots>(() => parseOwnSpots(readLocalStorage(OWN_SPOTS_KEY)))
+  const ownSpotsRef = useRef(ownSpots)
   const [reportWeather, setReportWeather] = useState(false)
   const [reportTargets, setReportTargets] = useState(false)
   const [reportSatellites, setReportSatellites] = useState(false)
@@ -243,6 +250,8 @@ export default function App() {
       setReportWeather(!!q.weather)
       setReportTargets(!!q.targets)
       setReportSatellites(!!q.satellites)
+      setPastLink(opts.source === 'link' && nightIsOver(r, Date.now()))
+      setShown({ location: q.location, lat: q.lat, lon: q.lon })
       const entry: HistoryEntry = q.location
         ? { label: r.display_name, mode: 'place', location: q.location }
         : { label: r.display_name, mode: 'coords', lat: String(q.lat), lon: String(q.lon) }
@@ -256,11 +265,13 @@ export default function App() {
         if (q.location) p.set('q', q.location)
         else { p.set('lat', String(q.lat)); p.set('lon', String(q.lon)) }
         if (q.date) p.set('date', q.date)
+        // Kept with the entry too, so a reload knows it when the browser blocks storage.
+        const state = isOwnSpot(ownSpotsRef.current, q.lat, q.lon) ? { own: true } : null
         // A new place gets its own history entry; a date change rewrites in place.
         if (urlMatchesLocation(q)) {
-          history.replaceState(null, '', '?' + p.toString())
+          history.replaceState(state, '', '?' + p.toString())
         } else {
-          history.pushState(null, '', '?' + p.toString())
+          history.pushState(state, '', '?' + p.toString())
           window.scrollTo(0, 0)
         }
       }
@@ -332,6 +343,7 @@ export default function App() {
         setLat(parsed.lat!)
         setLon(parsed.lon!)
         setMode('coords')
+        if (history.state?.own) rememberOwnSpot(Number(parsed.lat), Number(parsed.lon))
       }
       runQuery(parsed.query, { fromPop, source: fromPop ? 'history' : 'link' })
     }
@@ -347,6 +359,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  // Called as soon as a position arrives, so it holds even if the report then fails. Starts
+  // from what is stored now, which another tab may have added to.
+  function rememberOwnSpot(la: number, lo: number) {
+    const stored = parseOwnSpots(readLocalStorage(OWN_SPOTS_KEY))
+    const all = ownSpotsRef.current.reduceRight((list, [a, b]) => addOwnSpot(list, a, b), stored)
+    const spots = addOwnSpot(all, la, lo)
+    ownSpotsRef.current = spots
+    setOwnSpots(spots)
+    writeLocalStorage(OWN_SPOTS_KEY, JSON.stringify(spots))
+  }
+
   function useMyLocation() {
     if (!navigator.geolocation) {
       trackFailure('geo_unsupported')
@@ -359,6 +382,7 @@ export default function App() {
       (pos) => {
         const la = pos.coords.latitude.toFixed(5)
         const lo = pos.coords.longitude.toFixed(5)
+        rememberOwnSpot(Number(la), Number(lo))
         setLat(la)
         setLon(lo)
         setMode('coords')
@@ -432,10 +456,11 @@ export default function App() {
   function handleDateDetail(next: NightReport, nextDate: string) {
     setReport(next)
     setDate(nextDate)
+    setPastLink(false)
     if (lastQueryRef.current) lastQueryRef.current = { ...lastQueryRef.current, date: nextDate }
     const p = new URLSearchParams(window.location.search)
     p.set('date', nextDate)
-    history.replaceState(null, '', '?' + p.toString())
+    history.replaceState(history.state, '', '?' + p.toString())
   }
 
   function selectItem(item: PlaceItem) {
@@ -1056,6 +1081,12 @@ export default function App() {
           Back to {origin.label}
         </button>
       )}
+      {pastLink && report && (
+        <p className="past-link" role="status">
+          This night has passed.
+          <button type="button" onClick={() => goToDate(nightAfter(report.date, report.tz_name, Date.now()), 'past_link')} disabled={loading}>See tonight</button>
+        </p>
+      )}
       {report && (
         <div className={`report-wrap${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
           <Suspense fallback={<ReportSkeleton />}>
@@ -1072,6 +1103,8 @@ export default function App() {
               onShiftDay={shiftDay}
               busy={loading}
               redMode={redMode}
+              query={shown}
+              ownLocation={isOwnSpot(ownSpots, shown.lat, shown.lon)}
             />
           </Suspense>
         </div>

@@ -63,6 +63,8 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_web_storage.py` | `apps/web/src/env.ts` | Node 22.6+ for the logic tests | Settings storage: available, blocked and full `localStorage`; no direct access elsewhere in `src/` |
 | `test_dso_sprites.py` | `apps/web/public/dso.v1.json`, `scripts/eso_panorama.py` | — | Deep-sky sprites cover every galaxy/nebula/cluster target at its catalog position and extent, open clusters unimaged, sprite cells on the sheet; panorama rotation is a proper ~3.8° rotation; galactic matrix known answer |
 | `test_web_install_tip.py` | `apps/web/src/installTipRules.ts`, `styles/15-install-tip.css` | Node 22.6+ for the logic tests | Home Screen tip: which devices see it, hidden when installed, dismissal with and without storage, theme tokens only |
+| `test_web_share.py` | `apps/web/src/shareRules.ts` | Node 22.6+ | Share link, title and message; rounding of the visitor's own position; share targets |
+| `test_place_label.py` | `apps/api/place_label.py` | — | Short place names for US, foreign, landmark and street-address results; which searches are street addresses |
 | `test_constellation_figures.py` | `apps/web/public/constellations.v1.json` | — | Shipped sky-dome figure file: 88 constellations, index bounds, known star positions/mags, figure membership, label anchors |
 | `test_targets_helpers.py` | `targets.py` | — | RA/dec parsing; visibility-window segment detection |
 | `test_meteor_shower_decay.py` | `targets.py` | — | `effective_zhr()` IMO decay model, half-window solver, catalog constants |
@@ -100,6 +102,7 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_aws_location.py` | `location.py` / `darksky.py` | — | AWS Location geocoding + GeoRoutes drive times (mocked boto3), per-leg cache |
 | `test_provider_health.py` | `provider_health.py` / `location.py` / `darksky.py` | — | AWS Location / GeoRoutes failures record the SDK error code as the provider detail |
 | `test_api.py` | `apps/api/main.py` | — / `eph` | All endpoints, input validation, DoS guards, error paths |
+| `test_api_share.py` | `apps/api/share.py`, `share_card.py` | None (saved names stubbed) | Link-preview tags, bad values, escaping, no geocoding, the off switch, the preview picture |
 | `test_jobs.py` | `apps/jobs.py` | — | Inline/SQS job lifecycle, worker handler, 202→done flow |
 | `test_warmer.py` | `apps/warmer` | — | TLE warmer handler: warm-all-ok, failure reporting, stale detection ; deployment bundle covers every third-party import |
 | `test_aws_smoke.py` | `darksky.py` / `cache.py` | `aws` | Real DynamoDB cache round-trip; real S3 grid lookups (VIIRS + Falchi) |

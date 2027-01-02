@@ -22,6 +22,8 @@ The repo ships an optional cloud deployment. It puts the engine behind an HTTP J
 | `GET /nearby` | async (202 + job) | Dark-sky search, radius 5 to 120 mi |
 | `GET /calendar` | async (202 + job) | Multi-night outlook, up to 30 days |
 | `GET /jobs/{job_id}` | sync | Poll an async job (`pending` / `done` / `error`) |
+| `GET /share` | sync, HTML | Link-preview tags for a shared night (`q` or `lat`+`lon`, `date`, and `s`, the report's numbers), then opens the app |
+| `GET /share-card.jpg` | sync, JPEG | The preview picture for the same parameters |
 | `GET /healthz` | sync | Cache round-trip plus provider health snapshot |
 | `POST /warmup` | sync | Keep-warm ping target (EventBridge) |
 

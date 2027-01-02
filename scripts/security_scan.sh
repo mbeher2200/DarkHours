@@ -24,7 +24,9 @@ run() {  # run "<label>" cmd...
 run "Bandit (SAST)" bandit -r darkhours apps -ll -q
 
 # 2. pip-audit — known CVEs in the runtime (image) dependencies
-run "pip-audit (deps)" pip-audit -r requirements-api.txt
+# CVE-2026-137940: Pillow ImageMath, which this repo does not use. No fixed release yet;
+# remove the exception when one ships.
+run "pip-audit (deps)" pip-audit -r requirements-api.txt --ignore-vuln CVE-2026-137940
 
 # 3. Semgrep — community python + security-audit + secrets rulesets
 run "Semgrep (SAST)" semgrep --error -q --metrics off \

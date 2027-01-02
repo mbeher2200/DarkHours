@@ -15,10 +15,11 @@ import logging
 import os
 import re
 import threading
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ports
+from . import cache, ports
 
 log = logging.getLogger(__name__)
 from geopy.geocoders import Nominatim
@@ -275,7 +276,7 @@ def _geocode_via_aws(name: str, query: str) -> dict | None:
         return None
     place = results[0]["Place"]
     lon, lat = place["Geometry"]["Point"]   # AWS returns [lon, lat]
-    display_name = place.get("Label", name)
+    display_name = place.get("Label") or f"{lat:.4f}°, {lon:.4f}°"
     return {
         "lat": lat,
         "lon": lon,
@@ -435,7 +436,51 @@ def reverse_geocode(lat: float, lon: float) -> str | None:
     poi_name = darksky._poi_reverse_name(lat, lon)
     if poi_name:
         return poi_name
-    return darksky._settlement(lat, lon)
+    name = darksky._settlement(lat, lon)
+    return None if name == darksky._OVER_WATER else name
+
+
+_remembered: set[str] = set()   # area keys this process knows are saved
+
+
+def _area_key(lat: float, lon: float) -> str:
+    # Rounded the way JavaScript's toFixed(2) rounds the same coordinate in a share link.
+    # Adding 0 turns -0.00 into 0.00.
+    la, lo = (Decimal(x).quantize(Decimal("0.01"), ROUND_HALF_UP) + 0 for x in (lat, lon))
+    return f"area_name|{la}|{lo}"
+
+
+def remember_area(lat: float, lon: float, name: str) -> None:
+    """Keep a report's place name for its ~1 km area, for saved_area() to read. The first
+    name stays until it expires."""
+    from . import darksky
+    key = _area_key(lat, lon)
+    if key in _remembered:
+        return
+    saved = (cache.get(key) is not None
+             or cache.set(key, name, ttl_seconds=darksky._GEO_CACHE_TTL))
+    if saved and len(_remembered) < 10_000:
+        _remembered.add(key)
+
+
+def saved_place(name: str) -> tuple[str, str] | None:
+    """(display name, timezone) of a place some report has already looked up. Makes no
+    geocoding call and saves nothing."""
+    key = name.strip().lower()
+    entry = _mem_geocode.get(key) or _get(key)
+    if not entry or "tz_name" not in entry:
+        return None
+    return entry["display_name"], entry["tz_name"]
+
+
+def saved_area(lat: float, lon: float) -> str | None:
+    """Name for a coordinate from the local index or an earlier report. Makes no geocoding
+    call and saves nothing."""
+    from . import darksky
+    area = cache.get(_area_key(lat, lon))
+    if (round(lat, 2), round(lon, 2)) == (lat, lon) and area:
+        return area            # a rounded position: the report's own name fits best
+    return darksky._poi_reverse_name(lat, lon) or area
 
 
 def parking_for(lat: float, lon: float) -> "dict | None":

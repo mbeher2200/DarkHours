@@ -39,10 +39,12 @@ dependency of the CI-deployed `PyNightSkyLambda` stack.
 | `routing` | Drive-time annotation (AWS Location) | `darkhours/darksky.py` |
 | `nearby_search` | The whole `/nearby` job type | `apps/api/main.py` |
 | `trip_builder` | The whole `/calendar` job type | `apps/api/main.py` |
+| `share_previews` | The night's own card and title in link previews | `apps/api/main.py` |
 
 Turning off a `/night`-report sub-feature (the first five) produces a report with
 that field simply absent. Turning off a job-type flag returns `503` with
-`Retry-After: 60` before any resolution work or job submission happens.
+`Retry-After: 60` before any resolution work or job submission happens. With `share_previews` off,
+shared links still open their night and show the site's standard preview.
 
 ## Administrative — no write path from the public API
 

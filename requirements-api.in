@@ -3,3 +3,4 @@
 fastapi==0.141.1
 mangum==0.22.0
 python-json-logger==4.2.0
+pillow==13.0.0           # draws the link-preview card (apps/api/share_card.py)

@@ -572,6 +572,26 @@ class LambdaApiStack(Stack):
             response_headers_policy=base_headers_policy,
         )
 
+        # /share, /share-card.jpg: only the link's own parameters reach the cache key and
+        # the origin.
+        share_cached = cloudfront.BehaviorOptions(
+            origin=origin,
+            viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            allowed_methods=cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+            cache_policy=cloudfront.CachePolicy(
+                self, "ShareCachePolicy",
+                comment="Share previews by the link's own parameters",
+                min_ttl=Duration.seconds(0),
+                default_ttl=Duration.minutes(5),
+                max_ttl=Duration.hours(1),
+                query_string_behavior=cloudfront.CacheQueryStringBehavior.allow_list(
+                    "q", "lat", "lon", "date", "s"),
+                header_behavior=cloudfront.CacheHeaderBehavior.none(),
+                cookie_behavior=cloudfront.CacheCookieBehavior.none(),
+            ),
+            response_headers_policy=base_headers_policy,
+        )
+
         # --- M7.1: the SPA's static assets behind the SAME distribution ---
         # A private bucket (OAC, no public access) holds the built React app. Serving it
         # as the default behavior of this distribution means the SPA and API share one
@@ -924,6 +944,9 @@ function handler(event) {
                 "/night":    api_cached,
                 "/suggest":  api_cached,   # autocomplete: edge-cache by query string
                 "/healthz":  open_cached,
+                # Link previews: fetched by other sites' servers.
+                "/share":          share_cached,
+                "/share-card.jpg": share_cached,
                 "/nearby":   no_cache,
                 "/calendar": no_cache,
                 "/jobs/*":   no_cache,

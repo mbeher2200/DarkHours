@@ -16,13 +16,14 @@ import logging
 import os
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as _Request
 
@@ -33,6 +34,8 @@ from darkhours import trip as _trip
 from darkhours.predictor import assemble_night
 
 from apps import jobs
+from . import share as _share
+from .place_label import is_street_address, place_label
 from .serializers import night_report_to_dict
 
 
@@ -292,6 +295,16 @@ def healthz():
     )
 
 
+_name_saver = ThreadPoolExecutor(max_workers=1, thread_name_prefix="area-name")
+
+
+def _remember_area(lat: float, lon: float, name: str) -> None:
+    try:
+        _loc.remember_area(lat, lon, name)
+    except Exception as e:
+        _resolve_log.warning("Area name not saved: %s", e)
+
+
 @app.get("/night")
 def night(
     location: str | None = Query(None, max_length=_MAX_NAME_LEN),
@@ -308,6 +321,9 @@ def night(
     # only: a named request needs the geocode regardless (see _resolve).
     la, lo, disp, tz = _resolve(location, lat, lon, need_display_name=not date_only)
     target = _parse_date(date)
+    if not location and not date_only and "°" not in disp:
+        # For share links, which never geocode. Runs while the report is computed.
+        _name_saver.submit(_remember_area, la, lo, disp)
     try:
         report = assemble_night(
             la, lo, target, tz, display_name=disp,
@@ -336,8 +352,93 @@ def night(
         d.pop("light_dome", None)
         d.pop("display_name", None)
     else:
+        d["short_name"] = _short_name(disp, tz)
+        d["street_address"] = is_street_address(location or "") or is_street_address(disp)
         d["parking"] = _loc.parking_for(la, lo)
     return d
+
+
+_MAX_SHARE_NAME_LEN = 80            # longest place name drawn on a card
+
+
+def _short_name(name: str, tz: ZoneInfo | None) -> str:
+    printable = "".join(c if c.isprintable() else " " for c in name[:_MAX_NAME_LEN])
+    label = place_label(" ".join(printable.split()), tz.key if tz else None)
+    return label[:_MAX_SHARE_NAME_LEN]
+
+
+def _share_params(q: str | None, lat: str | None, lon: str | None, night: str | None):
+    """(link params, date) for a share link. A bad value is dropped, never an error,
+    because the visitor followed someone else's link."""
+    params: dict = {}
+    if q and q.strip() and len(q) <= _MAX_NAME_LEN:
+        params["q"] = q.strip()
+    else:
+        try:
+            la, lo = float(lat or "x") + 0.0, float(lon or "x") + 0.0
+            if -90 <= la <= 90 and -180 <= lo <= 180:
+                params.update(lat=str(la), lon=str(lo))
+        except ValueError:
+            pass
+    try:
+        day = _parse_date(night) if night else None
+    except HTTPException:
+        day = None
+    if params and day:
+        params["date"] = day.isoformat()
+    return params, day
+
+
+def _share_place(params: dict) -> tuple[str | None, ZoneInfo | None, bool]:
+    """(place name, timezone, whether the name was saved). Names come only from what
+    reports have already saved, so a link starts no geocoding call."""
+    if "q" in params:
+        saved = _loc.saved_place(params["q"])
+        if not saved:
+            return None, None, False
+        tz = ZoneInfo(saved[1])
+        return _short_name(saved[0], tz) or None, tz, True
+    if "lat" not in params:
+        return None, None, False
+    la, lo = float(params["lat"]), float(params["lon"])
+    try:
+        tz = _loc.timezone_for(la, lo)
+    except ValueError:
+        tz = None
+    name = _loc.saved_area(la, lo)
+    return (_short_name(name, tz) if name else f"{la:.2f}°, {lo:.2f}°"), tz, bool(name)
+
+
+def _share_headers(named: bool) -> dict:
+    # Short without a saved name: the report that saves it may still be loading.
+    return {"Cache-Control": f"public, max-age={3600 if named else 60}"}
+
+
+@app.api_route("/share", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def share(q: str | None = None, lat: str | None = None, lon: str | None = None,
+          date: str | None = None, s: str | None = None):
+    """Link-preview page for one shared night; opens the app."""
+    params, day = _share_params(q, lat, lon, date)
+    place, tz, named = None, None, False
+    if _ff.enabled("share_previews"):
+        place, tz, named = _share_place(params)
+    body = _share.render(place=place, tz=tz, params=params, night=day,
+                         snap=_share.parse_snapshot(s))
+    return HTMLResponse(body, headers=_share_headers(named))
+
+
+@app.api_route("/share-card.jpg", methods=["GET", "HEAD"], response_class=Response)
+def share_card(q: str | None = None, lat: str | None = None, lon: str | None = None,
+               date: str | None = None, s: str | None = None):
+    """The picture in that page's link preview."""
+    params, day = _share_params(q, lat, lon, date)
+    place, tz, named = None, None, False
+    if _ff.enabled("share_previews"):
+        place, tz, named = _share_place(params)
+    if place is None:
+        return RedirectResponse("/og.jpg", headers=_share_headers(False))
+    return Response(_share.card(place=place, tz=tz, night=day, snap=_share.parse_snapshot(s)),
+                    media_type="image/jpeg", headers=_share_headers(named))
 
 
 _SUGGEST_CACHE_TTL_SECONDS = 6 * 3600   # a few hours: prefixes churn slowly, not never

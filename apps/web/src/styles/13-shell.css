@@ -83,6 +83,34 @@
 }
 
 /* ── back to the place the user jumped from ───────────────── */
+.past-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  font: 400 13px var(--sans);
+  color: var(--text);
+}
+.past-link button {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: 600 13px var(--sans);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.past-link button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .origin-back {
   align-self: flex-start;
   display: inline-flex;

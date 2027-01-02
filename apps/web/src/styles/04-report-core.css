@@ -31,33 +31,153 @@
 .report-head-actions .units-toggle {
   margin-left: 0;
 }
-.copy-link-btn {
+.share {
   position: relative;
-  min-height: 30px;
-  border: 1px solid var(--line-strong);
-  background: transparent;
+}
+.share-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
   border-radius: var(--radius);
-  padding: 4px 10px;
+  padding: 6px 16px;
   cursor: pointer;
-  font: 500 12px var(--sans);
-  color: var(--text);
+  font: 600 14px var(--sans);
+  color: var(--button-ink);
   white-space: nowrap;
-  transition: color 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s;
 }
-.copy-link-btn:hover {
+.share-btn:hover,
+.share-btn[aria-expanded='true'] {
+  background: var(--button-bg-hover);
+  border-color: var(--button-bg-hover);
+}
+.share-btn:active {
+  background: var(--button-bg-active);
+}
+.share-menu {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--pop-shadow);
+  text-align: left;
+}
+/* Narrow screens: line up with the whole button row, so the menu stays on screen. */
+@media (max-width: 640px) {
+  .report-head-actions {
+    position: relative;
+  }
+  .share {
+    position: static;
+  }
+}
+.share-menu p {
+  margin: 0;
+  font: 400 12px/1.4 var(--sans);
+  color: var(--text-dim);
+}
+.share-menu .share-card {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.share-menu .share-text {
+  display: none;
+  margin-bottom: 8px;
   color: var(--text-h);
-  border-color: rgba(var(--hairline-rgb), 0.42);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
-.copy-link-btn.copied {
+html.red-mode .share-menu .share-card {
+  display: none;
+}
+html.red-mode .share-menu .share-text {
+  display: block;
+}
+.share-menu .share-note {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fair-ink);
+}
+/* On phones: its own line under the Share and units buttons. */
+.report-head-actions:has(.share-page-note) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 300px;
+}
+.share-page-note {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  font: 700 13px/1.4 var(--sans);
+  color: var(--fair-ink);
+  text-align: right;
+}
+html.red-mode .share-menu .share-note,
+html.red-mode .share-page-note {
+  color: var(--text-h);
+}
+.share-menu ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.share-menu li {
+  margin: 0;
+}
+.share-menu a,
+.share-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font: 500 13px var(--sans);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.share-menu a:hover,
+.share-menu li button:hover {
+  background: var(--surface-2);
+  color: var(--text-h);
+}
+.share-menu .share-copy {
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  color: var(--text-h);
+}
+.share-menu .share-copy.copied {
   color: var(--excellent-ink);
   border-color: var(--excellent);
 }
-html.red-mode .copy-link-btn {
-  border-color: rgba(255, 0, 0, 0.25);
-  color: var(--text-dim);
+.share-btn:focus-visible,
+.share-menu a:focus-visible,
+.share-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
-html.red-mode .copy-link-btn.copied,
-html.red-mode .copy-link-btn:hover {
+html.red-mode .share-menu .share-copy.copied {
   color: var(--accent);
   border-color: var(--accent);
 }
