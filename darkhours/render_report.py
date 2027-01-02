@@ -129,27 +129,18 @@ def _sky_condition(peak_time, dark_intervals, night_start, night_end) -> str:
 
 def print_report(report: NightReport, ctx: FormatCtx, show_weather: bool) -> None:
     """Print the standard single-night report to stdout."""
-    # Dark time string — weather-adjusted when cloud data is available
-    if report.dark_intervals and report.weather_points:
-        disp_intervals, disp_hours = _clear_dark_intervals(
-            report.dark_intervals, report.weather_points
-        )
-    else:
-        disp_intervals = report.dark_intervals
-        disp_hours     = report.dark_hours
+    # Dark hours as the score counts them: moon-free, clouds ignored. The clear part is its own line.
+    def _spans(hours: float, intervals: list) -> str:
+        tz_label = ctx.local(report.night_start).strftime("%Z")
+        spans    = ",  ".join(f"{ctx.fmt_time(s)} – {ctx.fmt_time(e)}" for s, e in intervals)
+        return f"{int(hours)}h {int((hours % 1) * 60)}m  ({spans} {tz_label})"
 
-    if report.night_start and report.night_end and report.dark_intervals:
-        if disp_intervals:
-            h            = disp_hours
-            duration_str = f"{int(h)}h {int((h % 1) * 60)}m"
-            tz_label     = ctx.local(report.night_start).strftime("%Z")
-            spans        = ",  ".join(
-                f"{ctx.fmt_time(s)} – {ctx.fmt_time(e)}" for s, e in disp_intervals
-            )
-            dark_str = f"{duration_str}  ({spans} {tz_label})"
-        else:
-            dark_str = (f"None (overcast — {report.dark_hours:.1f}h "
-                        f"astronomical dark obscured by cloud)")
+    clear_str = None
+    if report.moonless_intervals:
+        dark_str = _spans(report.dark_hours, report.moonless_intervals)
+        if any(p.cloud_cover_pct is not None for p in report.weather_points or []):
+            clear, clear_hours = _clear_dark_intervals(report.moonless_intervals, report.weather_points)
+            clear_str = _spans(clear_hours, clear) if clear else "None (overcast)"
     elif report.night_start and report.night_end:
         dark_str = "None (moon up all night)"
     else:
@@ -192,7 +183,9 @@ def print_report(report: NightReport, ctx: FormatCtx, show_weather: bool) -> Non
         print(f"Aurora:             {_aurora_line(report.aurora, ctx)}")
     cycle     = report.dark_cycle
     cycle_str = f"avg {cycle['mean_hours']}h  ±{cycle['stdev_hours']}h over lunar cycle"
-    print(f"Clear Dark Sky Hours:  {dark_str}  ·  {cycle_str}")
+    print(f"Dark Hours:         {dark_str}  ·  {cycle_str}")
+    if clear_str:
+        print(f"Clear Dark Hours:   {clear_str}")
 
     if report.score is not None:
         comp   = report.score_components

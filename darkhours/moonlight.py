@@ -224,8 +224,8 @@ _KS_CREDIT_SEP_DEG = 90.0
 _KS_CREDIT_ALT_DEG = 30.0
 
 # Illumination below which the moon's sky brightening is imperceptible-to-minor at
-# 90° separation regardless of altitude.  Used as the crescent-exemption threshold
-# for the "Clear Dark Sky Hours" display in predictor.py.
+# 90° separation regardless of altitude.  At or under it, predictor.py's dark_intervals
+# (used to pick targets) cover the whole night. dark_hours stays moon-free.
 KS_CRESCENT_EXEMPTION_PCT = 20.0
 
 
