@@ -210,7 +210,7 @@ export default function ReportCard({
       .sort((a, b) => a.date.localeCompare(b.date))
     const firstGood = upcoming.find(n => n.score! >= 6)
     if (firstGood) return { night: firstGood, kind: 'next' as const }
-    const best = [...upcoming].sort((a, b) => b.score! - a.score!)[0]
+    const best = calendarState.data.ranked.find(n => n.date > report.date)   // ties are already ordered
     return best && best.score! > report.score ? { night: best, kind: 'best' as const } : null
   }, [calendarState, report.date, report.score])
 
@@ -532,7 +532,7 @@ export default function ReportCard({
             <div className="overall-label">{scoreLabel(r.score)}</div>
           </div>
           <div className="overall-sub">
-            <InfoTip tip={<>Weather 40%, moon 25%, dark hours 25%, light pollution 10%. One bad factor drags it down, and weather under 4 caps it.</>}>
+            <InfoTip tip={<>Weather 40%, moon 25%, dark hours 25%, light pollution 10%. One bad factor drags it down. Weather under 4 caps it, and so does a bright sky (Bortle 5 and up).</>}>
               0–10 composite score
             </InfoTip>
           </div>

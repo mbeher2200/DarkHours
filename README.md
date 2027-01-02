@@ -88,6 +88,8 @@ The Night Quality Score (1 to 10) is a weighted geometric mean of four things:
 
 Clouds also get a veto. Below a weather score of 4 out of 10, the night is capped at its weather score, because no amount of dark, moonless sky makes an overcast night shootable. Above that line the geometric mean stands on its own, so a night with real usable time keeps its full range.
 
+Bright skies cap the score as well: 7.5 at Bortle 5, 6.5 at 6, 5.0 at 7, 3.5 at 8 and 2.0 at 9. Bortle 1 to 4 have no cap.
+
 If a factor is not available, like a date that's past the forecast window, the weights shift on their own. A night two months out still lines up fairly against tonight.
 
 For details like severity thresholds, the weather rating formula, meteor shower rate decay, and the two tier light pollution logic, they live in [docs/CLI.md](docs/CLI.md), [docs/TARGETS.md](docs/TARGETS.md), and [docs/RASTERIO_REPLACEMENT.md](docs/RASTERIO_REPLACEMENT.md).

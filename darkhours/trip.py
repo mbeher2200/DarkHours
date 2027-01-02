@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from . import cache as _cache
 from . import predictor as _pred
+from .scoring import ranking_key
 
 log = logging.getLogger(__name__)
 
@@ -158,10 +159,11 @@ def _from_dict(d: dict) -> NightSummary:
 # ---------------------------------------------------------------------------
 
 def _cache_key(lat: float, lon: float, d: date, with_weather: bool) -> str:
+    # v8: score capped by Bortle class
     # v7: meteor shower peaks computed from solar longitude
     # v6: aurora now sourced from report.aurora (aurora_for_night — Kp bins when
     # they span the night, else 27-day outlook), so icon and detail view agree
-    return f"night_v7:{lat:.4f},{lon:.4f},{d.isoformat()},wx={int(with_weather)}"
+    return f"night_v8:{lat:.4f},{lon:.4f},{d.isoformat()},wx={int(with_weather)}"
 
 
 def _within_forecast_window(d: date, horizon_days: int = _FORECAST_DAYS) -> bool:
@@ -307,7 +309,7 @@ def plan_trip(
 
     ranked = sorted(
         [n for n in nights if n.score is not None],
-        key=lambda n: n.score,
+        key=lambda n: ranking_key(n.score, n.score_components),
         reverse=True,
     )
 

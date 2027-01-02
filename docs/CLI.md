@@ -252,6 +252,14 @@ score = (weather^0.40) × (lunar^0.25) × (dark_hours^0.25) × (light_pollution^
 
 A geometric mean lets every factor pull its own weight. One zero factor, full cloud or full moon, zeros the whole score. A factor of 1/10 at 40% weight multiplies the product by roughly 0.25, so a bad factor drags the score down hard with no separate penalty term bolted on.
 
+**The Bortle cap.** The composite is also capped by Bortle class. Classes 1 to 4 have no cap.
+
+| Bortle class | 5 | 6 | 7 | 8 | 9 |
+|--------------|---|---|---|---|---|
+| Highest score | 7.5 | 6.5 | 5.0 | 3.5 | 2.0 |
+
+Nights tied at a cap rank by their score without it.
+
 **The weather veto.** Proportional weighting alone still under-punishes clouds. A weather score of 3/10 at 40% weight removes only about 40% of the total, so three near-perfect factors carry the rest: a new moon under 100% cirrus, with zero clear dark hours, used to score 6.0 and read as "Good". So when the weather score falls below `WEATHER_VETO_THRESHOLD` (4.0), the composite is capped at the weather score:
 
 ```

@@ -322,7 +322,7 @@ class TestAuroraForNight:
 class TestTripAurora:
     def test_cache_key_bumped_to_v7(self):
         from darkhours import trip
-        assert "night_v7" in trip._cache_key(45.0, -93.0, date(2026, 8, 1), True)
+        assert "night_v8" in trip._cache_key(45.0, -93.0, date(2026, 8, 1), True)
 
     def test_aurora_survives_dict_round_trip(self):
         from darkhours import trip
