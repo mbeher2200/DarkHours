@@ -7,6 +7,33 @@
 # all, and why it only applies below the threshold rather than always.
 WEATHER_VETO_THRESHOLD = 4.0
 
+# The most a night can score under a bright sky, by Bortle class, for landscape
+# astrophotography: 7 can't be "Excellent" and 9 can't be "Good". Classes 1-6 have no cap.
+BORTLE_SCORE_CAP = {7: 7.9, 8: 7.0, 9: 5.9}
+
+_WEIGHTS = {"weather": 0.40, "moon": 0.25, "dark": 0.25, "bortle": 0.10}
+
+
+def _weighted_mean(components: dict) -> float:
+    """Weighted geometric mean (0-10) of the factors present, before any cap."""
+    total_w = sum(_WEIGHTS[k] for k in components)
+    wgm = 1.0
+    for k, s in components.items():
+        wgm *= (s / 10) ** (_WEIGHTS[k] / total_w)
+    return 10 * wgm
+
+
+def _bortle_cap(bortle_score: float | None) -> float:
+    """Cap for a Bortle component score, which predictor.py makes as (10 - class) / 9 * 10."""
+    if bortle_score is None:
+        return 10.0
+    return BORTLE_SCORE_CAP.get(round(10 - bortle_score * 0.9), 10.0)
+
+
+def ranking_key(score: float, components: dict) -> tuple[float, float]:
+    """Sort key for nights. Nights tied at a cap are ordered by their score without it."""
+    return score, _weighted_mean(components) if components else 0.0
+
 
 def rate_night(
     moon_score: float,
@@ -51,31 +78,24 @@ def rate_night(
     When weather is unavailable (beyond the forecast horizon, provider outage)
     there is nothing to veto with, and the geometric mean over the remaining
     factors stands — the same graceful degradation as the weight redistribution.
-    """
-    named = {
-        "weather": (weather_score, 0.40),
-        "moon":    (moon_score,    0.25),
-        "dark":    (dark_score,    0.25),
-        "bortle":  (bortle_score,  0.10),
-    }
 
-    available = {k: (s, w) for k, (s, w) in named.items() if s is not None}
+    Bortle cap
+    ----------
+    At 10% weight a city sky only takes about 20% off, so a perfect night scored
+    8.0 ("Excellent") at Bortle 9. BORTLE_SCORE_CAP limits the score by class, on
+    top of the weight.
+    """
+    named = {"weather": weather_score, "moon": moon_score, "dark": dark_score, "bortle": bortle_score}
+    available = {k: s for k, s in named.items() if s is not None}
     if not available:
         return {"score": None, "components": {}}
 
-    total_w = sum(w for _, w in available.values())
-    norm    = {k: w / total_w for k, (_, w) in available.items()}
-
-    wgm = 1.0
-    for k, (s, _) in available.items():
-        wgm *= (s / 10) ** norm[k]
-
-    score = round(10 * wgm, 1)
+    score = min(round(_weighted_mean(available), 1), _bortle_cap(bortle_score))
 
     if weather_score is not None and weather_score < WEATHER_VETO_THRESHOLD:
         score = round(min(score, weather_score), 1)
 
-    components = {k: round(s, 1) for k, (s, _) in available.items()}
+    components = {k: round(s, 1) for k, s in available.items()}
     return {"score": score, "components": components}
 
 

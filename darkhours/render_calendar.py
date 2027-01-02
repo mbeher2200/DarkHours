@@ -9,6 +9,7 @@ from datetime import date
 
 from . import darksky as _ds
 from .format_ctx import FormatCtx, lp_str
+from .scoring import ranking_key
 
 
 def print_calendar(summaries: list, display_name: str,
@@ -94,7 +95,7 @@ def print_calendar(summaries: list, display_name: str,
     # Best nights footer
     ranked = sorted(
         [s for s in summaries if s.score is not None],
-        key=lambda s: s.score,
+        key=lambda s: ranking_key(s.score, s.score_components),
         reverse=True,
     )
     if ranked:
