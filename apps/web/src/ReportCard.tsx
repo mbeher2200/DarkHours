@@ -532,7 +532,7 @@ export default function ReportCard({
             <div className="overall-label">{scoreLabel(r.score)}</div>
           </div>
           <div className="overall-sub">
-            <InfoTip tip={<>Weather 40%, moon 25%, dark hours 25%, light pollution 10%. One bad factor drags it down. Weather under 4 caps it, and so does a bright sky (Bortle 5 and up).</>}>
+            <InfoTip tip={<>Weather 40%, moon 25%, dark hours 25%, light pollution 10%. One bad factor drags it down. Weather under 4 caps it, and so does a bright sky (Bortle 7 and up).</>}>
               0–10 composite score
             </InfoTip>
           </div>

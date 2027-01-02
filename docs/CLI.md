@@ -252,11 +252,11 @@ score = (weather^0.40) × (lunar^0.25) × (dark_hours^0.25) × (light_pollution^
 
 A geometric mean lets every factor pull its own weight. One zero factor, full cloud or full moon, zeros the whole score. A factor of 1/10 at 40% weight multiplies the product by roughly 0.25, so a bad factor drags the score down hard with no separate penalty term bolted on.
 
-**The Bortle cap.** The composite is also capped by Bortle class. Classes 1 to 4 have no cap.
+**The Bortle cap.** The composite is also capped by Bortle class. Classes 1 to 6 have no cap.
 
-| Bortle class | 5 | 6 | 7 | 8 | 9 |
-|--------------|---|---|---|---|---|
-| Highest score | 7.5 | 6.5 | 5.0 | 3.5 | 2.0 |
+| Bortle class | 7 | 8 | 9 |
+|--------------|---|---|---|
+| Highest score | 7.9 | 7.0 | 5.9 |
 
 Nights tied at a cap rank by their score without it.
 

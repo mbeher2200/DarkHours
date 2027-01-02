@@ -157,13 +157,14 @@ def _bortle(cls: int) -> float:
 
 class TestBortleCap:
     @pytest.mark.parametrize("cls, best", [
-        (1, 10.0), (2, 9.9), (3, 9.8), (4, 9.6), (5, 7.5), (6, 6.5), (7, 5.0), (8, 3.5), (9, 2.0)])
+        (1, 10.0), (2, 9.9), (3, 9.8), (4, 9.6), (5, 9.4), (6, 9.2), (7, 7.9), (8, 7.0), (9, 5.9)])
     def test_best_possible_score_by_class(self, cls, best):
         assert rate_night(10, 10, 10, _bortle(cls))["score"] == best
         assert rate_night(10, 10, None, _bortle(cls))["score"] <= best
 
-    def test_city_center_is_never_good(self):
-        assert BORTLE_SCORE_CAP[9] < 4     # "Poor"
+    def test_score_bands(self):
+        assert BORTLE_SCORE_CAP[7] < 8     # never "Excellent"
+        assert BORTLE_SCORE_CAP[9] < 6     # never "Good"
 
     def test_cap_only_lowers(self):
         """A night already under the cap keeps the score its factors give it."""
@@ -181,8 +182,8 @@ class TestBortleCap:
         assert rate_night(10, 10, 10, 1.1)["components"]["bortle"] == 1.1
 
     def test_nights_tied_at_the_cap_rank_by_their_factors(self):
-        nights = [rate_night(7, 7, 8, 3.3), rate_night(10, 10, 9, 3.3), rate_night(9, 8, 8, 3.3)]
-        assert {n["score"] for n in nights} == {5.0}
+        nights = [rate_night(9, 9, 9, 3.3), rate_night(10, 10, 9, 3.3), rate_night(10, 9, 9, 3.3)]
+        assert {n["score"] for n in nights} == {7.9}
         ranked = sorted(nights, key=lambda n: ranking_key(n["score"], n["components"]), reverse=True)
         assert ranked == [nights[1], nights[2], nights[0]]
 

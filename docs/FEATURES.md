@@ -12,8 +12,8 @@ One 0–10 score that answers "is tonight worth it?" — a weighted blend of wea
 (10%). A geometric mean, so one ruined factor can't be averaged away, plus a
 weather veto: below 4/10 on weather the whole night is capped at that score, so a
 clouded-out night scores like a clouded-out night no matter how new the moon is.
-Bright skies cap the score too: 7.5 at Bortle 5, 6.5 at 6, 5.0 at 7, 3.5 at 8 and
-2.0 at 9. Bortle 1 to 4 have no cap.
+Bright skies cap the score too: 7.9 at Bortle 7, 7.0 at 8 and 5.9 at 9. Bortle 1
+to 6 have no cap.
 
 <!-- source: moonlight.py -->
 ## Moonlight modeled, not feared

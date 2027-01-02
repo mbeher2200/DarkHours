@@ -8,8 +8,8 @@
 WEATHER_VETO_THRESHOLD = 4.0
 
 # The most a night can score under a bright sky, by Bortle class, for landscape
-# astrophotography. Classes 1-4 have no cap.
-BORTLE_SCORE_CAP = {5: 7.5, 6: 6.5, 7: 5.0, 8: 3.5, 9: 2.0}
+# astrophotography: 7 can't be "Excellent" and 9 can't be "Good". Classes 1-6 have no cap.
+BORTLE_SCORE_CAP = {7: 7.9, 8: 7.0, 9: 5.9}
 
 _WEIGHTS = {"weather": 0.40, "moon": 0.25, "dark": 0.25, "bortle": 0.10}
 
