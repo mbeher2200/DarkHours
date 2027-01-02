@@ -566,7 +566,7 @@ export default function ReportCard({
         )}
 
         <MetaRow
-          k="Dark hours"
+          k="Clear dark hours"
           v={darkStrCard}
           tip={<>Hours of full darkness with no moon and under 50% cloud.</>}
           score={r.score_components.dark}
