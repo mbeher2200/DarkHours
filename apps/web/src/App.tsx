@@ -6,6 +6,7 @@ import { tonightIso, toIsoDate, defaultImperial, availabilityFor } from './forma
 import { trackForecast, trackFailure, failReason, type ForecastSource } from './analytics'
 import DatePicker from './DatePicker'
 import ToolsMenu from './ToolsMenu'
+import InstallTip from './InstallTip'
 import type { NightReport } from './types'
 import { readLocalStorage, writeLocalStorage } from './env'
 import { useTheme } from './theme'
@@ -953,6 +954,8 @@ export default function App() {
             <span className="es-quickstart-label">Try a sample report</span>
             {sampleLinks}
           </div>
+
+          <InstallTip />
 
           <div className="es-scale">
             <p className="es-scale-caption">Every report starts with a score for the night, from 0 to 10.</p>

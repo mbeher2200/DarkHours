@@ -62,6 +62,7 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_star_catalog.py` | `apps/web/public/stars.v2.bin` | — | Star catalog header, magnitude order, known stars' proper names/designations/mags, on-dome label set size |
 | `test_web_storage.py` | `apps/web/src/env.ts` | Node 22.6+ for the logic tests | Settings storage: available, blocked and full `localStorage`; no direct access elsewhere in `src/` |
 | `test_dso_sprites.py` | `apps/web/public/dso.v1.json`, `scripts/eso_panorama.py` | — | Deep-sky sprites cover every galaxy/nebula/cluster target at its catalog position and extent, open clusters unimaged, sprite cells on the sheet; panorama rotation is a proper ~3.8° rotation; galactic matrix known answer |
+| `test_web_install_tip.py` | `apps/web/src/installTipRules.ts`, `styles/15-install-tip.css` | Node 22.6+ for the logic tests | Home Screen tip: which devices see it, hidden when installed, dismissal with and without storage, theme tokens only |
 | `test_constellation_figures.py` | `apps/web/public/constellations.v1.json` | — | Shipped sky-dome figure file: 88 constellations, index bounds, known star positions/mags, figure membership, label anchors |
 | `test_targets_helpers.py` | `targets.py` | — | RA/dec parsing; visibility-window segment detection |
 | `test_meteor_shower_decay.py` | `targets.py` | — | `effective_zhr()` IMO decay model, half-window solver, catalog constants |
