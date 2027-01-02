@@ -8,6 +8,7 @@
 // "follow device, light", and React re-renders with the real value after
 // hydrating instead of reporting a mismatch.
 import { useSyncExternalStore } from 'react'
+import { readLocalStorage, writeLocalStorage } from './env'
 
 export type ThemePref = 'light' | 'dark' | null
 
@@ -16,13 +17,12 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
 const listeners = new Set<() => void>()
 
 function readPref(): ThemePref {
-  const v = localStorage.getItem(KEY)
+  const v = readLocalStorage(KEY)
   return v === 'light' || v === 'dark' ? v : null
 }
 
 function writePref(pref: ThemePref) {
-  if (pref) localStorage.setItem(KEY, pref)
-  else localStorage.removeItem(KEY)
+  writeLocalStorage(KEY, pref)
   listeners.forEach(l => l())
 }
 

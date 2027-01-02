@@ -8,6 +8,7 @@ import { bestWindow, wxAtTime } from '../Targets'
 import { eqToAltAz, refractionDeg } from './astro'
 import { loadCatalog } from './catalog'
 import { track } from '../../analytics'
+import { readLocalStorage, writeLocalStorage } from '../../env'
 import { loadDsoImages, type DsoEntry, type DsoImages } from './dso'
 import { loadFigures } from './figures'
 import { cloudLayersOf, sqmFromBortle, twinkleAmp } from './model'
@@ -58,20 +59,16 @@ function readLayers(): SkyLayers {
     asterisms: true,
     starNames: typeof window === 'undefined' || !window.matchMedia(PHONE_MQ).matches,
   }
-  try {
-    const v = typeof window !== 'undefined' ? window.localStorage.getItem(LAYERS_KEY) : null
-    if (v && /^[01]{2,3}$/.test(v)) {
-      on.constellations = v[0] === '1'
-      on.asterisms = v[1] === '1'
-      if (v.length === 3) on.starNames = v[2] === '1'
-    }
-  } catch { /* storage blocked: defaults */ }
+  const v = readLocalStorage(LAYERS_KEY)
+  if (v && /^[01]{2,3}$/.test(v)) {
+    on.constellations = v[0] === '1'
+    on.asterisms = v[1] === '1'
+    if (v.length === 3) on.starNames = v[2] === '1'
+  }
   return on
 }
 function starNamesChosen(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(LAYERS_KEY)?.length === 3
-  } catch { return false }
+  return readLocalStorage(LAYERS_KEY)?.length === 3
 }
 
 /**
@@ -524,10 +521,8 @@ export function SkyDome({ summary, report }: {
   useEffect(() => {
     rendererRef.current?.setLayers(layers)
     requestDraw()
-    try {
-      const names = starNamesSetRef.current ? `${+layers.starNames}` : ''
-      window.localStorage.setItem(LAYERS_KEY, `${+layers.constellations}${+layers.asterisms}${names}`)
-    } catch { /* storage blocked: session-only */ }
+    const names = starNamesSetRef.current ? `${+layers.starNames}` : ''
+    writeLocalStorage(LAYERS_KEY, `${+layers.constellations}${+layers.asterisms}${names}`)
   }, [layers, requestDraw])
 
   // ── Stereographic projection in SVG viewBox units (identical to the canvas) ─

@@ -48,6 +48,7 @@ No router and no state library — one state-driven view.
 | `src/report/Aurora.tsx` | Aurora card + banner: Kp, tier, look direction, peak window |
 | `src/OutlookTelemetryRibbon.tsx` | 30-day outlook contribution-calendar heatmap with per-night drill-in |
 | `src/format.ts`, `src/report/icons.tsx`, `src/shared.tsx` | Formatting/units, weather + moon iconography, shared widgets |
+| `src/env.ts` | Browser detection; `readLocalStorage()` / `writeLocalStorage()`, used for every stored setting (kept in memory until reload when the browser blocks storage) |
 | `src/theme.ts` | Light/dark override: `useTheme()` (follow the device unless the masthead toggle stored `theme` = `light`/`dark` in `localStorage`) |
 | `src/rum.ts` | CloudWatch RUM telemetry (performance/errors/http; no cookies) |
 | `src/analytics.ts`, `public/analytics-init.js` | Plausible custom events and the properties sent with every event (see Analytics) |

@@ -7,7 +7,7 @@ import { trackForecast, trackFailure, failReason, type ForecastSource } from './
 import DatePicker from './DatePicker'
 import ToolsMenu from './ToolsMenu'
 import type { NightReport } from './types'
-import { readLocalStorage } from './env'
+import { readLocalStorage, writeLocalStorage } from './env'
 import { useTheme } from './theme'
 import { FEATURE_GROUPS } from './content/features'
 
@@ -99,7 +99,7 @@ function loadHistory(): HistoryEntry[] {
   try { return JSON.parse(readLocalStorage(HISTORY_KEY) ?? '[]') } catch { return [] }
 }
 function saveHistory(entries: HistoryEntry[]) {
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(entries))
+  writeLocalStorage(HISTORY_KEY, JSON.stringify(entries))
 }
 
 
@@ -138,7 +138,7 @@ export default function App() {
   // app to red so blue/green light doesn't spoil dark adaptation. Persisted.
   useEffect(() => {
     document.documentElement.classList.toggle('red-mode', redMode)
-    localStorage.setItem('redMode', redMode ? '1' : '0')
+    writeLocalStorage('redMode', redMode ? '1' : '0')
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (link) {
       const svg = redMode
@@ -190,7 +190,7 @@ export default function App() {
 
   function toggleUnits(imp: boolean) {
     setImperial(imp)
-    localStorage.setItem('units', imp ? 'imperial' : 'si')
+    writeLocalStorage('units', imp ? 'imperial' : 'si')
   }
 
   // Lazy-init from the URL so a deep-linked report (?q= or ?lat=&lon=) skips

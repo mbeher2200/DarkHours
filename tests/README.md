@@ -60,6 +60,7 @@ Unmarked tests are hermetic: no network, no ephemeris, no rasters.
 | `test_mw_geometry.py` | `milky_way.py` | `eph` | 5-latitude geometry regression (NH/equatorial/SH) |
 | `test_mw_brightness.py` | `milky_way.py` | — | Milky Way brightness/visibility factors |
 | `test_star_catalog.py` | `apps/web/public/stars.v2.bin` | — | Star catalog header, magnitude order, known stars' proper names/designations/mags, on-dome label set size |
+| `test_web_storage.py` | `apps/web/src/env.ts` | Node 22.6+ for the logic tests | Settings storage: available, blocked and full `localStorage`; no direct access elsewhere in `src/` |
 | `test_dso_sprites.py` | `apps/web/public/dso.v1.json`, `scripts/eso_panorama.py` | — | Deep-sky sprites cover every galaxy/nebula/cluster target at its catalog position and extent, open clusters unimaged, sprite cells on the sheet; panorama rotation is a proper ~3.8° rotation; galactic matrix known answer |
 | `test_constellation_figures.py` | `apps/web/public/constellations.v1.json` | — | Shipped sky-dome figure file: 88 constellations, index bounds, known star positions/mags, figure membership, label anchors |
 | `test_targets_helpers.py` | `targets.py` | — | RA/dec parsing; visibility-window segment detection |
