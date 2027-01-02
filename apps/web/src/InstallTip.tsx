@@ -42,8 +42,9 @@ async function install() {
   if (!event) return
   installPrompt = null   // a prompt can only be used once
   await event.prompt()
-  await event.userChoice
-  emit()
+  const { outcome } = await event.userChoice
+  if (outcome === 'dismissed') dismiss()   // the browser may offer the install again
+  else emit()
 }
 
 function subscribe(onChange: () => void) {

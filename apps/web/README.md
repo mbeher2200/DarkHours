@@ -97,7 +97,7 @@ The Home Screen tip (`src/InstallTip.tsx`) sits below the sample reports on the 
 | iPhone, iPad (including iPadOS with a Mac user agent) | Share steps |
 | Android, after `beforeinstallprompt` fires | Install button |
 | Installed app, desktop, iOS in-app browsers | none |
-| Dismissed | none; `localStorage` `install-tip-dismissed` = `1` |
+| Dismissed, or Android install canceled | none; `localStorage` `install-tip-dismissed` = `1` |
 
 ### Red night-vision mode
 
